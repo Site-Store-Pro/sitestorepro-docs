@@ -1,20 +1,28 @@
 ---
 title: "Payment Webhook Endpoints and Signature Verification"
 sidebarTitle: "Webhooks"
-description: "Register and verify Stripe and Paddle webhooks in Site Store Pro. Covers endpoint URLs, HMAC signature verification, CSRF exemption, and custom gateway setup."
+description: "Register and verify Stripe, Paddle, PayPal, custom payment plugin, and inventory update webhooks in Site Store Pro."
 ---
 
-Site Store Pro exposes dedicated webhook endpoints for Stripe and Paddle. All endpoints are CSRF-exempt and use cryptographic signature verification to reject forged or replayed requests. This page documents the endpoint URLs, registration steps, signature algorithms, handled events, the inventory update webhook, and how to add a custom payment gateway.
+Site Store Pro exposes dedicated webhook endpoints for **Stripe**, **Paddle**, **PayPal**, **auto-discovered custom payment plugins**, and **external inventory syncs**. All routes under `webhooks/*` are CSRF-exempt and enforce cryptographic signature or shared-secret token verification to reject forged or replayed requests.
 
 ## Overview
 
-Site Store Pro exposes dedicated webhook endpoints for each payment processor. All routes under `webhooks/*` are **CSRF-exempt** via a wildcard exclusion in `bootstrap/app.php` — no token is required for incoming webhook requests.
+All routes under `webhooks/*` are **CSRF-exempt** via a wildcard exclusion in `bootstrap/app.php` — no CSRF token is required for incoming webhook requests.
+
+| Integration | Endpoint | Verification Method |
+| --- | --- | --- |
+| **Stripe** | `POST /webhooks/stripe` | `Stripe\Webhook::constructEvent()` via `Stripe-Signature` |
+| **Paddle** | `POST /webhooks/paddle` | HMAC-SHA256 (`Paddle-Signature`) with 5-minute replay window |
+| **PayPal** | `POST /webhooks/paypal` | PayPal REST API `/v1/notifications/verify-webhook-signature` |
+| **Custom Payment Plugins** | `POST /webhooks/payment/{provider}` | Implemented per plugin in `handleWebhook(Request $request)` |
+| **Inventory Update** | `POST /webhooks/inventory-update` | Shared token (`INVENTORY_WEBHOOK_SECRET`) |
 
 ---
 
 ## Stripe Webhook
 
-**Endpoint:** `POST /webhooks/stripe`
+**Endpoint:** `POST /webhooks/stripe` (route name `webhooks.stripe`)
 
 ### Registration
 
@@ -24,33 +32,43 @@ Go to **Stripe Dashboard → Developers → Webhooks → Add endpoint** and ente
 https://yourdomain.com/webhooks/stripe
 ```
 
-### Signature Verification
+### Signature verification
 
 ```ini
+# Production
 STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxx
+
+# Sandbox / Test
+STRIPE_SANDBOX_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxx
 ```
 
-Verification uses `Stripe\Webhook::constructEvent()` with the `Stripe-Signature` header and the secret above. Any request with an invalid or missing signature is rejected with a `400` response.
+`StripeWebhookController` resolves the signing secret based on the Stripe processor's **Production** toggle:
 
-### Handled Events
+- **Sandbox mode**: Uses `STRIPE_SANDBOX_WEBHOOK_SECRET`, falling back to `STRIPE_WEBHOOK_SECRET`.
+- **Live mode**: Uses `STRIPE_WEBHOOK_SECRET`, falling back to `STRIPE_LIVE_WEBHOOK_SECRET`.
+
+Verification uses `Stripe\Webhook::constructEvent()` with the `Stripe-Signature` header. Requests with an invalid or missing signature return HTTP `400`.
+
+### Handled events
 
 | Event | Action |
 | --- | --- |
-| `payment_intent.succeeded` | Finds order by `authorization_code`, ensures status ≥ 1 (Open) |
-| `payment_intent.payment_failed` | Logs the failure |
-| `charge.refunded` | Sets order status to 3 (Refunded) |
-| `customer.created` | Stores `stripe_customer_id` on matching user |
-| `customer.subscription.created` | Extend for subscription entitlement grants |
-| `customer.subscription.updated` | Extend for plan changes |
-| `customer.subscription.deleted` | Extend for access revocation |
-| `invoice.payment_succeeded` | Extend for recurring renewals |
-| `invoice.payment_failed` | Extend for dunning/retry logic |
+| `payment_intent.succeeded` | Finds order by `authorization_code` (or `processor_response`), ensures status ≥ `1` (Open), and stores `stripe_customer_id` on the user |
+| `payment_intent.payment_failed` | Logs the failure with error details |
+| `charge.refunded` | Sets the matching order status to `3` (Refunded) |
+| `customer.created` | Stores `stripe_customer_id` on the matching user by email |
+| `customer.subscription.created` | Actively syncs `order_details`: marks active when status is `active`, or cancels and expires access when `canceled`, `incomplete_expired`, or `unpaid` |
+| `customer.subscription.updated` | Actively syncs `order_details`: sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday on `canceled`, `incomplete_expired`, or `unpaid`; sets active on `active` |
+| `customer.subscription.deleted` | Cancels matching `order_details` (`active_subscription = 0`, `subscription_status = 'cancelled'`) and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
+| `invoice.payment_succeeded` | Records recurring subscription renewal payments in `order_payments` with idempotency checks (skips duplicates and initial checkout invoices already recorded) |
+| `invoice.paid` | Handled identically to `invoice.payment_succeeded` — records recurring subscription renewals in `order_payments` with idempotency checks |
+| `invoice.payment_failed` | Logs the failed invoice and subscription ID |
 
 ---
 
 ## Paddle Webhook
 
-**Endpoint:** `POST /webhooks/paddle`
+**Endpoint:** `POST /webhooks/paddle` (route name `webhooks.paddle`)
 
 ### Registration
 
@@ -60,43 +78,109 @@ Go to **Paddle Dashboard → Developer Tools → Notifications → New Destinati
 https://yourdomain.com/webhooks/paddle
 ```
 
-### Signature Verification
+### Signature verification
 
 ```ini
+# Production
 PADDLE_WEBHOOK_SECRET=pdl_ntf_xxxxxxxxxxxxxxxx
+
+# Sandbox
+PADDLE_SANDBOX_WEBHOOK_SECRET=pdl_ntf_xxxxxxxxxxxxxxxx
 ```
 
-Site Store Pro manually verifies Paddle signatures using the following steps:
+`PaddleWebhookController` resolves the signing secret based on the Paddle processor's **Production** toggle:
 
-1. Parses the `Paddle-Signature` header: `ts=<timestamp>;h1=<hex>`
-2. Computes `HMAC-SHA256(key=PADDLE_WEBHOOK_SECRET, data="<ts>:<raw_payload>")`
-3. Compares the computed hash against the `h1` value in the header
-4. **Rejects any event with a timestamp older than 5 minutes** (replay attack protection)
+- **Sandbox mode**: Uses `PADDLE_SANDBOX_WEBHOOK_SECRET`, falling back to `PADDLE_WEBHOOK_SECRET`.
+- **Live mode**: Uses `PADDLE_WEBHOOK_SECRET`, falling back to `PADDLE_LIVE_WEBHOOK_SECRET`.
 
-### Handled Events
+Signature verification checks every request as follows:
+
+1. Parses the `Paddle-Signature` header (`ts=<timestamp>;h1=<hex>`).
+2. Computes `HMAC-SHA256(key=<resolved_secret>, data="<ts>:<raw_payload>")`.
+3. Compares the computed hash against `h1` with `hash_equals()`.
+4. **Rejects any event with a timestamp older than 5 minutes** (replay attack protection).
+
+### Handled events
 
 | Event | Action |
 | --- | --- |
-| `transaction.completed` | Finds order by `authorization_code`, ensures status ≥ 1 (Open) |
-| `transaction.payment_failed` | Logs failure with error code |
-| `customer.created` | Stores `paddle_customer_id` on matching user |
-| `subscription.created` | Extend for subscription entitlement grants |
-| `subscription.updated` | Extend for plan modifications |
-| `subscription.canceled` | Extend for access revocation |
-| `subscription.payment_failed` | Extend for dunning logic |
+| `transaction.completed` | Finds order by `authorization_code`, ensures status ≥ `1` (Open), and stores `paddle_customer_id` on the user |
+| `transaction.payment_failed` | Logs failure with transaction ID, customer ID, and error code |
+| `customer.created` | Stores `paddle_customer_id` on the matching user by email |
+| `subscription.created` | Actively syncs `order_details`: marks active on `active`, or cancels and expires access on `canceled`, `past_due`, or `paused` |
+| `subscription.updated` | Actively syncs `order_details`: sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday on `canceled`, `past_due`, or `paused`; activates on `active` |
+| `subscription.canceled` | Cancels matching `order_details` (`active_subscription = 0`, `subscription_status = 'cancelled'`) and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
+
+---
+
+## PayPal Webhook
+
+**Endpoint:** `POST /webhooks/paypal` (route name `webhooks.paypal`)
+
+### Registration
+
+Go to the [PayPal Developer Dashboard](https://developer.paypal.com/dashboard/), open your REST API app, and under **Webhooks → Add Webhook**, enter:
+
+```text
+https://yourdomain.com/webhooks/paypal
+```
+
+### Signature verification
+
+```ini
+# Production
+PAYPAL_WEBHOOK_ID=your_live_webhook_id
+
+# Sandbox
+PAYPAL_SANDBOX_WEBHOOK_ID=your_sandbox_webhook_id
+```
+
+`PayPalWebhookController` checks the PayPal processor's **Production** toggle:
+
+- **Sandbox mode**: Uses `PAYPAL_SANDBOX_WEBHOOK_ID`, falling back to `PAYPAL_WEBHOOK_ID` and `PAYPAL_WEBHOOK_SECRET`.
+- **Live mode**: Uses `PAYPAL_WEBHOOK_ID`, falling back to `PAYPAL_LIVE_WEBHOOK_ID` and `PAYPAL_WEBHOOK_SECRET`.
+
+When a Webhook ID is configured, Site Store Pro verifies the incoming `PAYPAL-*` transmission headers against PayPal's `/v1/notifications/verify-webhook-signature` REST API endpoint and rejects failed signatures with HTTP `400`.
+
+### Handled events
+
+| Event | Action |
+| --- | --- |
+| `PAYMENT.CAPTURE.COMPLETED` | Confirms one-time order payments and ensures order status ≥ `1` (Open) |
+| `PAYMENT.SALE.COMPLETED` | Records recurring subscription renewal payments in `order_payments` with idempotency checks |
+| `BILLING.SUBSCRIPTION.ACTIVATED` | Confirms the order (status ≥ `1`) and marks subscription `order_details` rows as `active_subscription = 1`, `subscription_status = 'active'` |
+| `BILLING.SUBSCRIPTION.CREATED` | Handled alongside `BILLING.SUBSCRIPTION.ACTIVATED` to confirm and activate the subscription |
+| `BILLING.SUBSCRIPTION.CANCELLED` | Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
+| `BILLING.SUBSCRIPTION.SUSPENDED` | Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
+| `BILLING.SUBSCRIPTION.EXPIRED` | Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
+| `CHECKOUT.ORDER.APPROVED` | Logs the approved PayPal order ID |
+
+---
+
+## Custom Payment Plugin Webhook
+
+**Endpoint:** `POST /webhooks/payment/{provider}` (route name `webhooks.payment-plugin`)
+
+Auto-discovered payment plugins that implement `PaymentPluginInterface` automatically receive webhook requests without adding routes to `routes/web.php`:
+
+1. `PaymentPluginWebhookController::handle()` looks up the registered plugin whose `getTypeSlug()` matches `{provider}` via `PaymentProcessorManager::resolveByTypeSlug($provider)`.
+2. If no plugin matches `{provider}`, the endpoint returns HTTP `404`.
+3. Otherwise, it delegates the `Request` directly to `$plugin->handleWebhook($request)` and returns the plugin's `Response`.
+
+Always verify your gateway's cryptographic webhook signature inside `handleWebhook()`. See [Custom Payment Processors](/payments/custom-processors) for implementation details.
 
 ---
 
 ## Gateway Customer ID Columns
 
-When `customer.created` events are received, Site Store Pro automatically persists the gateway customer identifier to the `users` table.
+When `customer.created` events (or initial checkout payments) are processed, Site Store Pro persists the gateway customer identifier to the `users` table:
 
 | Column | Populated When |
 | --- | --- |
-| `users.stripe_customer_id` | Stripe `customer.created` event received |
-| `users.paddle_customer_id` | Paddle `customer.created` event received |
+| `users.stripe_customer_id` | Stripe `customer.created` or `payment_intent.succeeded` event received, or during subscription checkout |
+| `users.paddle_customer_id` | Paddle `customer.created` or `transaction.completed` event received |
 
-These IDs are used for future subscription renewals and to link subsequent webhook events back to a Site Store Pro user.
+These IDs are reused for future subscription renewals and to link subsequent webhook events back to a Site Store Pro user.
 
 ---
 
@@ -106,85 +190,99 @@ These IDs are used for future subscription renewals and to link subsequent webho
 
 Use this endpoint to push inventory changes from an external warehouse management system (WMS) or ERP into Site Store Pro without requiring admin panel access.
 
-### Request Body
+### Authentication
+
+Configure a shared secret in `.env` (or `config/services.php` under `services.inventory_webhook.token`):
+
+```ini
+INVENTORY_WEBHOOK_SECRET=your_long_random_secret_token
+```
+
+Send the token with every request using any one of these three methods (checked in order):
+
+1. `X-Inventory-Webhook-Token: <token>` request header (recommended)
+2. `Authorization: Bearer <token>` header
+3. `?api_token=<token>` query parameter or request body field
+
+Requests with a missing, invalid, or unconfigured token are rejected with HTTP `401`.
+
+### Request body
+
+Provide `sku` plus at least one inventory update field:
 
 ```json
 {
   "sku": "WIDGET-BLUE-L",
-  "quantity": 42
+  "stock_level": 42,
+  "warehouse_level": 120,
+  "use_warehouse_stock": true,
+  "location_id": 1,
+  "warehouse_stocks": [
+    {
+      "warehouse_location_id": 1,
+      "stock_level": 75
+    },
+    {
+      "warehouse_location_id": 2,
+      "stock_level": 45
+    }
+  ]
 }
 ```
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sku` | `string` | Yes | Exact `sku` of the target `ProductVariant` |
+| `stock_level` | `integer >= 0` | No | Updates `product_inventory.quantity_available` |
+| `warehouse_level` | `integer >= 0` | No | Updates `product_inventory.warehouse_stock_level` |
+| `use_warehouse_stock` | `boolean` (`0`, `1`, `true`, `false`) | No | Toggles `product_inventory.use_warehouse_stock` |
+| `location_id` | `integer >= 1` | No | Updates `product_inventory.location_id` |
+| `warehouse_stocks` | `array` | No | Replaces child `product_inventory_warehouses` rows; each item requires `warehouse_location_id` (must exist in `warehouse_locations.id`) and `stock_level` (`integer >= 0`) |
 
 ### Responses
 
 | Status | Meaning |
 | --- | --- |
-| `200` | Inventory updated successfully |
-| `404` | No variant found matching the provided SKU |
+| `200` | Inventory updated successfully; returns the updated inventory record and `calculated_total` |
+| `400` | Valid SKU and token, but no inventory update fields were provided |
+| `401` | Invalid, missing, or unconfigured `INVENTORY_WEBHOOK_SECRET` token |
+| `404` | No product variant found matching the provided `sku` |
 | `422` | Missing or invalid request fields |
-
-<Info>
-  Secure this endpoint by restricting access at the network level (firewall/IP allowlist) or by adding a shared-secret header check in the extension override for your integration.
-</Info>
 
 ---
 
-## Adding a Custom Gateway
+## Adding a Custom Payment Processor
 
-<Steps>
-  <Step title="Copy the example gateway">
-    ```bash
-    cp -r payment-processors/example-gateway/ payment-processors/my-gateway/
-    ```
-  </Step>
-  <Step title="Implement your processor class">
-    Rename and implement `MyGatewayProcessor.php`. Your class must implement `PaymentProcessorInterface`.
-  </Step>
-  <Step title="Add credentials to .env">
-    ```ini
-    MY_GATEWAY_API_KEY=your_api_key
-    MY_GATEWAY_SECRET=your_secret
-    ```
-  </Step>
-  <Step title="Insert a row into order_processors">
-    Add a record with a `processor_id` of **100 or higher**. IDs 0–99 are reserved for built-in processors.
-  </Step>
-  <Step title="Register in config/payment_processors.php">
-    ```php
-    require_once base_path('payment-processors/my-gateway/MyGatewayProcessor.php');
-    $processors[100] = \PaymentProcessors\MyGateway\MyGatewayProcessor::class;
-    ```
-  </Step>
-  <Step title="Register your gateway's JS type">
-    Add a case for your processor ID that returns your gateway's JS type string. This string is used to select the correct client-side SDK at checkout.
-  </Step>
-  <Step title="Set as active in Admin">
-    Go to **Admin → Checkout → Processors** and set your custom gateway as the Primary processor.
-  </Step>
-</Steps>
+Site Store Pro discovers custom payment gateways automatically — you do not need to edit `config/payment_processors.php`, checkout Blade views, refund services, or webhook routes.
 
-<Tip>
-  The `payment-processors/` directory is outside `app/` by design. Its contents are **never overwritten** by platform updates, so your custom gateway code is safe across upgrades.
-</Tip>
+Place your gateway plugin in `payment-processors/<slug>/` with:
+
+1. **`processor.json`** — manifest specifying `processor_id` (`>= 4`, `100+` recommended), `class` (FQCN), and optional `name`, `file`, and `default_production`.
+2. **Driver PHP class** — implements `PaymentPluginInterface` (handling checkout preparation, charging, refunds, `matchesPayment()`, and `handleWebhook()`).
+3. **`checkout.blade.php`** — optional Blade partial registering `window.PaymentProcessorPlugins[slug]` client-side hooks.
+
+On boot, `PluginServiceProvider` syncs the plugin into `order_processors` automatically, and incoming webhooks are routed to `POST /webhooks/payment/{provider}`.
+
+Read the full [Custom Payment Processors (Auto-Discovery)](/payments/custom-processors) guide for exact manifest keys, method signatures, and a working example.
 
 ---
 
 ## Related
 
 <CardGroup cols={2}>
+  <Card title="Custom Payment Processors" icon="plug" href="/payments/custom-processors">
+    Auto-discovered drop-in gateway plugins, PaymentPluginInterface, and webhooks.
+  </Card>
+
   <Card title="Stripe Configuration" icon="stripe" href="/payments/stripe">
-    Full Stripe setup including API keys and extension override.
+    Full Stripe setup including API keys, trials, and extension override.
   </Card>
 
   <Card title="Paddle Configuration" icon="credit-card" href="/payments/paddle">
     Full Paddle setup including Price IDs and dynamic pricing fallback.
   </Card>
 
-  <Card title="Subscriptions" icon="rotate" href="/payments/subscriptions">
-    Subscription lifecycle webhooks and entitlement handling.
-  </Card>
-
-  <Card title="Payment Overview" icon="layout-grid" href="/payments/overview">
-    Processor architecture, randomize mode, and the two-step checkout flow.
+  <Card title="PayPal Configuration" icon="paypal" href="/payments/paypal">
+    PayPal Smart Buttons, one-click subscription plans, and webhook setup.
   </Card>
 </CardGroup>

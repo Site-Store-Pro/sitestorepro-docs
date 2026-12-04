@@ -95,17 +95,17 @@ Paddle Billing supports both pre-configured catalog Price IDs and **automatic no
 ### 3. PayPal Subscriptions
 
 <Tabs>
-  <Tab title="On-Demand Plan Generator (Recommended)">
-    Configure the recurring terms in the variant editor and click **Generate Sandbox Plan** or **Generate Live Plan**:
+  <Tab title="One-Click Plan Generator (Recommended)">
+    Configure the recurring terms in the Product Variant Editor (**Admin → Products → Edit Product → Prices & Variants → Payment Processor IDs**) and click **Generate Sandbox Plan** or **Generate Live Plan**:
 
     | Option | Description |
     | :--- | :--- |
     | Billing Interval | `Day`, `Week`, `Month`, `Year` |
     | Billing Frequency | Frequency multiplier (e.g. every `1` month, every `3` months) |
     | Total Billing Cycles | Total cycles (`0` for indefinite / until cancelled) |
-    | Trial Period | Optional trial period with custom trial days and trial price ($0.00 or discounted) |
+    | Trial Period | Optional trial period with custom trial days and trial price (\$0.00 or discounted) |
 
-    The system creates the catalog product and recurring billing plan via the **PayPal Subscriptions REST API** and populates `paypal_sandbox_plan_id` or `paypal_live_plan_id` automatically.
+    Site Store Pro calls the **PayPal Subscriptions REST API** in one click to create the catalog product and recurring billing plan, then automatically populates `paypal_sandbox_plan_id` or `paypal_live_plan_id` on the variant.
   </Tab>
   <Tab title="Use Pre-Created PayPal Plan IDs">
     Enter Plan IDs created in the **PayPal Developer / Business Dashboard**:
@@ -202,30 +202,29 @@ Cart scan → subscription variant found?
 Subscription lifecycle events are delivered via webhooks to synchronize cancellations and renewals:
 
 ### Stripe (`POST /webhooks/stripe`)
-- `customer.subscription.created`: Initial subscription activation.
-- `customer.subscription.updated`: Subscription plan updates or status changes.
-- `customer.subscription.deleted`: Direct dashboard cancellation — sets `active_subscription = 0`, `subscription_status = 'cancelled'`.
-- `invoice.payment_succeeded`: Recurring renewal payment confirmed — logs new renewal transaction in `order_payments`.
-- `invoice.payment_failed`: Payment failure / dunning.
+- `customer.subscription.created`: Syncs initial subscription status on `order_details` (activates when `active`, or cancels/revokes access when `canceled`, `incomplete_expired`, or `unpaid`).
+- `customer.subscription.updated`: Syncs status changes on `order_details` (cancels and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday on `canceled`, `incomplete_expired`, or `unpaid`).
+- `customer.subscription.deleted`: Direct dashboard cancellation — sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires downloads and gated content tokens.
+- `invoice.payment_succeeded` & `invoice.paid`: Recurring renewal payment confirmed — records a new renewal transaction in `order_payments` with idempotency checks to prevent duplicates.
+- `invoice.payment_failed`: Logs payment failure / dunning details.
 
 ### Paddle (`POST /webhooks/paddle`)
-- `subscription.created`: Initial activation.
-- `subscription.updated`: Plan / pricing modifications.
-- `subscription.canceled`: Direct dashboard cancellation — sets `active_subscription = 0`, `subscription_status = 'cancelled'`.
-- `subscription.payment_failed`: Dunning notification.
+- `subscription.created`: Syncs initial status on `order_details` (activates when `active`, or cancels/revokes access on `canceled`, `past_due`, or `paused`).
+- `subscription.updated`: Syncs status changes on `order_details` — cancels and expires downloads/content access when status becomes `canceled`, `past_due`, or `paused`; activates when `active`.
+- `subscription.canceled`: Direct dashboard cancellation — sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday.
 
 ### PayPal (`POST /webhooks/paypal`)
-- `BILLING.SUBSCRIPTION.ACTIVATED`: Subscription confirmed active on Order record.
-- `BILLING.SUBSCRIPTION.CANCELLED`: Customer or admin cancelled subscription inside PayPal — sets `active_subscription = 0`, `subscription_status = 'cancelled'`.
-- `BILLING.SUBSCRIPTION.SUSPENDED`: Subscription suspended.
-- `BILLING.SUBSCRIPTION.EXPIRED`: Fixed-cycle subscription completion.
-- `PAYMENT.SALE.COMPLETED`: Automatic recurring renewal payment — creates a linked renewal record in `order_payments`.
+- `BILLING.SUBSCRIPTION.ACTIVATED` & `BILLING.SUBSCRIPTION.CREATED`: Subscription confirmed active on Order and `order_details` records.
+- `BILLING.SUBSCRIPTION.CANCELLED`: Customer or admin cancelled subscription inside PayPal — sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires downloads/content tokens.
+- `BILLING.SUBSCRIPTION.SUSPENDED`: Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires downloads/content tokens.
+- `BILLING.SUBSCRIPTION.EXPIRED`: Fixed-cycle subscription completion — sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires downloads/content tokens.
+- `PAYMENT.SALE.COMPLETED`: Automatic recurring renewal payment — creates a linked renewal record in `order_payments` with idempotency checks.
 
 ---
 
 ## 8. Customer & Admin UI Integration
 
-### 1. Customer Account Manager (`/account`)
+### 1. Customer Account Dashboard (`/dashboard`)
 - **Controller**: `app/Livewire/UserDashboard.php`
 - **View**: `resources/views/livewire/user-dashboard.blade.php`
 - Displays **Active Subscription** badge with an animated pulse indicator on subscription orders.
@@ -242,9 +241,10 @@ Subscription lifecycle events are delivered via webhooks to synchronize cancella
 - Displays **Active Subscription** or **Cancelled Sub** badges on line items.
 - Staff can click **Cancel Sub** to immediately revoke the agreement with the payment processor.
 
-### 4. Subscriptions & Recurring Billing Admin Report (`/admin/ecommerce/reports`)
+### 4. Subscriptions & Recurring Billing Admin Report (`/admin/reports` & `/admin/reports-analytics`)
 - **Controller**: `app/Livewire/ReportSubscriptions.php`
 - **View**: `resources/views/livewire/report-subscriptions.blade.php`
+- Accessible both from the **Admin Reports Hub** (`/admin/reports`) and as the **Subscriptions** (`ReportSubscriptions`) tab inside the unified **Reports & Analytics** dashboard (`/admin/reports-analytics`, see [Analytics & Reports](/admin/reports-analytics)).
 - **KPI Metrics**: Total Subscriptions, Active Subscriptions, Cancelled Subscriptions, and Active Monthly Recurring Value (MRV).
 - **Date & Gateway Filtering**: Filter by 30/60/90/120/YTD or Custom Date Ranges, status (All, Active, Cancelled), and provider (All, Stripe, Paddle, PayPal).
 - **Past Payments Audit History**: Expandable drawer on each subscription row listing **all past payment renewal records** from `order_payments`.
@@ -257,8 +257,8 @@ Subscription lifecycle events are delivered via webhooks to synchronize cancella
 
 
 The platform supports:
-1. **Customer-Initiated Cancellation**: Direct, one-click cancellation with confirmation in the Customer Account Portal (`/account`) and the Order Status Tracker Lookup Plugin.
-2. **Admin-Initiated Cancellation**: Staff-controlled cancellation buttons in Admin Order Details (`/admin/ecommerce/orders/{id}`) and the Subscriptions Management Report (`/admin/ecommerce/reports`).
+1. **Customer-Initiated Cancellation**: Direct, one-click cancellation with confirmation in the Customer Account Dashboard (`/dashboard`) and the Order Status Tracker Lookup Plugin.
+2. **Admin-Initiated Cancellation**: Staff-controlled cancellation buttons in Admin Order Details (`/admin/ecommerce/orders/{id}`) and the Subscriptions Management Report (`/admin/reports` and the `ReportSubscriptions` tab on `/admin/reports-analytics`).
 3. **Provider Direct Dashboard Cancellation Sync**: Automated webhook listeners that detect when an administrator or customer cancels a subscription directly inside the Stripe Dashboard, Paddle Dashboard, or PayPal Business Portal.
 4. **Dynamic Multi-Gateway Resolution**: A unified `SubscriptionService` that determines the correct provider dynamically and executes the appropriate API call without hardcoding.
 5. **Subscription Tracking & Reporting**: Real-time line item status tracking via `active_subscription` in `order_details` and a dedicated Admin Subscriptions Report with complete past payment audit trails.
@@ -422,7 +422,7 @@ When a subscription is cancelled—whether initiated by the customer, staff, or 
 ### A. Digital Product Download Expiration (`order_details.download_expiration`)
 - The `download_expiration` column on the subscription's `order_details` record is set to **the previous day** (`now()->subDay()->endOfDay()`).
 - Setting the timestamp to the previous day ensures that any customer attempts to download the file are immediately rejected, even across varying server/client timezone offsets.
-- When an expired customer attempts to download via `/download/{orderDetail}/{token}`, [`ProductDownloadController`](app/Http/Controllers/ProductDownloadController.php) validates the timestamp and returns a `403` status.
+- When an expired customer attempts to download via `/downloads/{orderDetail}/{token}`, [`ProductDownloadController`](app/Http/Controllers/ProductDownloadController.php) validates the timestamp and returns a `403` status.
 
 ### B. Gated Content Access Token Expiration (`content_access_tokens.expires_at`)
 - If the subscription includes a gated content page access token (in `content_access_tokens`), its `expires_at` timestamp is also updated to **the previous day** (`now()->subDay()->endOfDay()`).

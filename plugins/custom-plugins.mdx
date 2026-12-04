@@ -1,7 +1,7 @@
 ---
 title: "Building and Registering Custom Plugins for Site Store Pro"
 sidebarTitle: "Custom Plugins"
-description: "Build display or shipping plugins for Site Store Pro. Create a plugin.json manifest and PHP class, drop them in /plugins/, and they auto-discover on next boot."
+description: "Build display, shipping, or top-navigation plugins for Site Store Pro. Create a plugin.json manifest and PHP class, drop them in /plugins/, and they auto-discover on next boot."
 ---
 
 ## Overview
@@ -11,9 +11,9 @@ Site Store Pro supports two registration paths for custom plugins:
 | Type | Location | Discovery Method |
 | --- | --- | --- |
 | **Drop-in** | `/plugins/my-plugin/` | Auto-discovered on every boot by scanning for `plugin.json` |
-| **Built-in** | `app/Plugins/` | Registered during platform boot \+ seeded via `PluginSeeder` |
+| **Built-in** | `app/Plugins/` | Registered in `App\Providers\PluginServiceProvider` and seeded via `DatabaseSeeder` |
 
-Drop-in plugins are the recommended approach for third-party and custom integrations — no framework files need to be modified.
+Drop-in plugins are the recommended approach for third-party and custom integrations — no core framework files need to be modified.
 
 ---
 
@@ -26,78 +26,105 @@ plugins/
     MyCustomPlugin.php   ← PHP class
 ```
 
-Both files must be present. The directory name can be anything, but it must be unique within `/plugins/`.
+Both files must be present. The directory name can be anything, as long as it is unique within `/plugins/`.
 
 ---
 
 ## `plugin.json` Manifest
 
-The manifest defines the plugin's identity and its configurable settings:
+The manifest defines the plugin's identity, metadata, activation workflow, and configurable settings synced by `PluginManager::syncExternalPlugin()`:
 
 ```json
 {
   "class": "MyCustomPlugin",
+  "filename": "my-custom-plugin",
+  "api_id": null,
   "name": "My Custom Plugin",
   "version": "1.0",
   "type": "display",
   "shortcode": "my-custom",
   "description": "A drop-in custom plugin",
   "author": "Your Name",
+  "activation_required": "no",
+  "activation_instructions": "",
+  "activation_success_msg": "Plugin activated successfully.",
+  "usage_instructions": "Embed using [plugin:my-custom] in any CMS page.",
+  "help_url": "https://docs.example.com/my-custom-plugin",
   "options": [
     {
       "field_name": "api_key",
       "field_label": "API Key",
       "field_type": "input",
+      "field_data_format": "string",
+      "field_default_value": "",
+      "field_selections": null,
+      "field_min_value": null,
+      "field_max_value": null,
+      "field_editor": null,
+      "field_help": "Enter your API key from the provider dashboard.",
       "field_required": "yes",
-      "sort_order": 10,
-      "field_default_value": ""
+      "field_error_msg": "API Key is required.",
+      "sort_order": 10
     }
   ]
 }
 ```
 
-### Manifest Fields
+### Manifest fields
 
-| Field | Required | Description |
+| Field | Required | Default | Description |
+| --- | --- | --- | --- |
+| `class` | Yes | — | PHP class name (matched to `<class>.php` in the plugin folder) |
+| `name` | No | Folder name | Human-readable plugin name shown in Admin |
+| `filename` | No | Folder name | Unique plugin key stored in `plugins.filename` for `updateOrCreate` matching |
+| `api_id` | No | `null` | Optional external API identifier stored in `plugins.api_id` |
+| `version` | No | `"1.0"` | Version string displayed in Admin |
+| `type` | No | `"display"` | Plugin type: `display`, `quickcart`, `searchbar`, `checkout-features`, `product-features`, `shipping`, `email`, or `top-navigation` |
+| `shortcode` | Yes (display) | Folder name | Slug used in `[plugin:slug]` shortcodes |
+| `description` | No | `null` | Short description shown in Admin |
+| `author` | No | `null` | Author or organization name |
+| `activation_required` | No | `"no"` | `"yes"` or `"no"` — when `"yes"`, displays the **Activation** tab in the Admin panel |
+| `activation_instructions` | No | `null` | Instructions displayed in the Activation tab |
+| `activation_success_msg` | No | `null` | Flash message displayed after clicking Activate |
+| `usage_instructions` | No | `null` | Instructions and shortcode examples displayed in the **Usage** tab |
+| `help_url` | No | `null` | External documentation link displayed in the **Usage** tab |
+| `options` | No | `[]` | Array of `plugin_options` rows (see below) |
+
+### `options[]` array fields
+
+Each entry in `options` upserts a row in `plugin_options` and generates a form field in the Admin **Settings** tab:
+
+| Field | Default | Description |
 | --- | --- | --- |
-| `class` | Yes | PHP class name (without namespace) |
-| `name` | Yes | Human-readable plugin name shown in Admin |
-| `version` | Yes | Semantic version string |
-| `type` | Yes | `display`, `shipping`, or `email` |
-| `shortcode` | Yes (display) | Slug used in `[plugin:slug]` shortcodes |
-| `description` | No | Short description shown in Admin |
-| `author` | No | Author name |
-| `options` | No | Array of `plugin_options` rows (see below) |
-
-### Options Array Fields
-
-Each entry in `options` creates a row in `plugin_options` and generates a form field in the Admin Settings panel:
-
-| Field | Description |
-| --- | --- |
-| `field_name` | Setting key used in `getSetting('field_name')` |
-| `field_label` | Label text shown in the Admin form |
-| `field_type` | `input`, `textarea`, `select`, `toggle`, `color`, etc. |
-| `field_required` | `"yes"` or `"no"` |
-| `sort_order` | Integer controlling field ordering in Admin |
-| `field_default_value` | Default value if none is saved |
+| `field_name` | _(required)_ | Setting key passed to `$plugin->getSetting('field_name')` |
+| `field_label` | `field_name` | Label text shown in the Admin form |
+| `field_type` | `"input"` | Field widget: `input`, `textarea`, `select`, `toggle`, `color`, etc. |
+| `field_data_format` | `"string"` | Expected data format (e.g. `string`, `integer`, `float`, `boolean`, `css`) |
+| `field_default_value` | `null` | Default value if no merchant value is saved |
+| `field_selections` | `null` | Allowed choices for `select` / option-based fields |
+| `field_min_value` | `null` | Optional minimum numeric constraint |
+| `field_max_value` | `null` | Optional maximum numeric constraint |
+| `field_editor` | `null` | Optional rich/code editor mode (e.g. `css`, `html`) |
+| `field_help` | `null` | Helper text rendered below the field label in Admin |
+| `field_required` | `"no"` | `"yes"` or `"no"` |
+| `field_error_msg` | `null` | Custom validation error message when required or invalid |
+| `sort_order` | `0` | Integer controlling field display order in Admin |
 
 ---
 
 ## Display Plugin PHP Class
 
-Implement `DisplayPlugin` and return an HTML string from `render()`:
+Implement `App\Plugins\Contracts\DisplayPlugin` and return an HTML string from `render()`:
 
 ```php
 <?php
-namespace App\Plugins\Display;
 
 use App\Models\Plugin;
 use App\Plugins\Contracts\DisplayPlugin;
 
-class MyPlugin implements DisplayPlugin
+class MyCustomPlugin implements DisplayPlugin
 {
-    public function slug(): string { return 'my-plugin'; }
+    public function slug(): string { return 'my-custom'; }
     public function name(): string { return 'My Custom Plugin'; }
 
     public function render(array $params, Plugin $plugin): string
@@ -109,118 +136,159 @@ class MyPlugin implements DisplayPlugin
 ```
 
 - **`slug()`** — must match the `shortcode` field in `plugin.json`
-- **`render()`** — receives the parsed shortcode parameters as `$params` and the plugin's DB model as `$plugin`
+- **`render(array $params, Plugin $plugin): string`** — receives parsed shortcode parameters as `$params` and the plugin's `Plugin` model as `$plugin`
 - Use `$plugin->getSetting('key', 'default')` to read settings saved by the merchant in Admin
 
 ---
 
 ## Shipping Plugin PHP Class
 
-Shipping plugins implement `ShippingPlugin` and return a flat array of rate options:
+Implement `App\Plugins\Contracts\ShippingPlugin` (`app/Plugins/Contracts/ShippingPlugin.php`) and return a flat array of rate options from `getRates()`:
 
 ```php
-return [
-    ['label' => 'Standard Rate', 'rate' => 12.50, 'days' => 3, 'code' => 'MY_CODE'],
-    ['label' => 'Express Rate',  'rate' => 24.00, 'days' => 1, 'code' => 'MY_EXPRESS'],
-];
+<?php
+
+use App\Models\Plugin;
+use App\Plugins\Contracts\ShippingPlugin;
+use App\Plugins\Support\ShippingContext;
+
+class MyShippingPlugin implements ShippingPlugin
+{
+    public function slug(): string { return 'my-shipping'; }
+    public function name(): string { return 'My Shipping Carrier'; }
+
+    public function getRates(ShippingContext $context, Plugin $plugin): array
+    {
+        $markup = (float) $plugin->getSetting('rate_markup', 0);
+
+        return [
+            ['label' => 'Standard Rate', 'rate' => 12.50 + $markup, 'days' => 3, 'code' => 'MY_STANDARD'],
+            ['label' => 'Express Rate',  'rate' => 24.00 + $markup, 'days' => 1, 'code' => 'MY_EXPRESS'],
+        ];
+    }
+}
 ```
 
-Each rate entry must include:
+Each rate entry includes:
 
 | Key | Type | Description |
 | --- | --- | --- |
-| `label` | string | Display name shown at checkout |
-| `rate` | float | Shipping cost in the store currency |
-| `days` | int | Estimated transit days |
-| `code` | string | Internal identifier written to the order record |
+| `label` | `string` | Display name shown at checkout |
+| `rate` | `float` | Shipping cost in the store currency |
+| `days` | `int \| null` | Estimated transit days |
+| `code` | `string` | Internal identifier written to the order record |
 
-The `ShippingContext` object passed to your `getRates(ShippingContext $context)` method contains origin/destination ZIP codes, country, package weight, and declared value.
+`getRates(ShippingContext $context, Plugin $plugin): array` receives:
+- `$context` (`ShippingContext`): `fromZip`, `toZip`, `toCountry`, `weightLbs`, `declaredValue`, and optional `array $items = []`
+- `$plugin` (`Plugin`): Database record for reading merchant credentials and toggles via `$plugin->getSetting(...)`
+
+---
+
+## Top Navigation Plugin PHP Class
+
+Implement `App\Plugins\Contracts\TopNavigationPlugin` (`app/Plugins/Contracts/TopNavigationPlugin.php`) to register a custom item type in the storefront header navigation builder.
+
+Set `"type": "top-navigation"` in `plugin.json`:
+
+```json
+{
+  "type": "top-navigation",
+  "class": "MyNavPlugin",
+  "filename": "my-nav-plugin",
+  "name": "My Nav Plugin",
+  "version": "1.0"
+}
+```
+
+Implement all four contract methods:
+
+```php
+<?php
+
+use App\Models\NavItem;
+use App\Plugins\Contracts\TopNavigationPlugin;
+
+class MyNavPlugin implements TopNavigationPlugin
+{
+    /**
+     * Unique lowercase item_type key stored in nav_items.plugin_slug (no spaces).
+     */
+    public function slug(): string
+    {
+        return 'wishlist_icon';
+    }
+
+    /**
+     * Human-readable name displayed in the Admin navigation item-type picker.
+     */
+    public function name(): string
+    {
+        return 'Wishlist Icon';
+    }
+
+    /**
+     * Render the <li> inner HTML for the storefront navigation bar.
+     *
+     * @param NavItem $item    The nav item database record
+     * @param array   $context Runtime context (e.g. ['user' => User|null, 'cartCount' => int, ...])
+     */
+    public function renderItem(NavItem $item, array $context): string
+    {
+        $label = e($item->label ?: 'Wishlist');
+        return '<a href="/wishlist" class="nav-link">' . $label . '</a>';
+    }
+
+    /**
+     * Optional Blade partial view name for extra fields in the Admin nav item editor.
+     * Receives $item (NavItem) and $index (int). Return null if no extra fields are needed.
+     */
+    public function adminFormPartial(): ?string
+    {
+        return null; // e.g. 'plugins.nav.my-plugin-fields'
+    }
+}
+```
 
 ---
 
 ## Discovery Flow
 
-When Site Store Pro boots, `PluginManager::discoverExternalPlugins()` runs automatically:
+When Site Store Pro boots, `PluginServiceProvider` calls `PluginManager::discoverExternalPlugins(base_path('plugins'))`:
 
 <Steps>
   <Step title="Scan /plugins/ directory">
     Every subdirectory of `/plugins/` is checked for a `plugin.json` file.
   </Step>
   <Step title="Load the PHP class">
-    The matching PHP class file is loaded via `require_once`.
+    The matching `<class>.php` file is loaded via `require_once`.
   </Step>
   <Step title="Sync the database">
-    `syncExternalPlugin()` upserts the `plugins` DB record and all `plugin_options` rows based on the manifest. Existing merchant-saved settings are preserved.
+    `syncExternalPlugin()` upserts the `plugins` record (`install_type = 0`) and all `plugin_options` rows from the manifest. Existing merchant-saved values in `plugin_settings` are preserved.
   </Step>
   <Step title="Register with PluginManager">
-    A class instance is registered with the `PluginManager` singleton, making it available for rendering and rate queries.
+    `PluginManager::register()` detects whether the class implements `DisplayPlugin`, `ShippingPlugin`, or `TopNavigationPlugin` and registers it in the appropriate pool.
   </Step>
 </Steps>
 
 <Info>
-  The plugin appears in the Admin Panel immediately on the **next page load** — no Artisan commands or server restarts are needed.
+  Drop-in plugins appear in `/admin/plugins` immediately on the **next page load** — no Artisan commands or server restarts are needed.
 </Info>
 
 ---
 
 ## Built-in Plugin Registration
 
-Drop-in plugins in `/plugins/` are recommended for all custom work. If you are building a plugin that ships as part of your own platform fork (placed in `app/Plugins/`), use the following steps:
+Drop-in plugins in `/plugins/` are recommended for all custom work. If you are adding a built-in plugin to your own platform fork under `app/Plugins/`:
 
-### Step 1 — Create the PHP class
-
-```text
-app/Plugins/Display/MyPlugin.php
-```
-
-The class must implement `DisplayPlugin` (or `ShippingPlugin`) as shown above.
-
-### Step 2 — Register the plugin class
-
-```php
-$manager->register(\App\Plugins\Display\MyPlugin::class);
-```
-
-### Step 3 — Seed the database record
-
-Add to `PluginSeeder.php`:
-
-```php
-$plugin = Plugin::updateOrCreate(
-    ['filename' => 'my_plugin'],
-    [
-        'name'                => 'My Custom Plugin',
-        'shortcode'           => 'my-plugin',
-        'type'                => 'display',
-        'author'              => 'Your Name',
-        'version'             => '1.0',
-        'install_type'        => 1,
-        'activation_required' => 'no',
-        'activation_status'   => 1,
-        'description'         => 'Short description',
-    ]
-);
-
-PluginOption::create([
-    'plugin_id'           => $plugin->id,
-    'field_name'          => 'my_setting',
-    'field_label'         => 'My Setting Label',
-    'field_type'          => 'input',
-    'field_required'      => 'no',
-    'sort_order'          => 10,
-    'field_default_value' => 'default',
-]);
-```
-
-Then run:
-
-```bash
-php artisan db:seed --class=PluginSeeder
-```
-
-<Info>
-  Re-running the seeder is safe — all records use `updateOrCreate`. Existing merchant-saved settings are not affected.
-</Info>
+1. **Create the PHP class** under `app/Plugins/Display/`, `app/Plugins/Shipping/`, or `app/Plugins/Navigation/`, implementing `DisplayPlugin`, `ShippingPlugin`, or `TopNavigationPlugin`.
+2. **Register it in `App\Providers\PluginServiceProvider`**:
+   ```php
+   $manager->register(\App\Plugins\Display\MyPlugin::class);
+   ```
+3. **Seed the database record in `database/seeders/DatabaseSeeder.php`** (using `Plugin::updateOrCreate` and `PluginOption::updateOrCreate`), then run:
+   ```bash
+   php artisan db:seed
+   ```
 
 ---
 
@@ -242,14 +310,14 @@ php artisan search:rebuild-index --force
 
 <CardGroup cols={2}>
   <Card title="Plugin System" icon="puzzle-piece" href="/plugins/plugin-system">
-    Plugin discovery, Admin Panel, shortcode syntax, and PluginManager API.
+    Plugin discovery, Admin Panel, Translations tab, shortcode syntax, and PluginManager API.
   </Card>
 
   <Card title="Display Plugins" icon="image" href="/plugins/display-plugins">
-    Reference for built-in display plugins and their shortcode parameters.
+    Reference for all 13 built-in display plugins and their shortcode parameters.
   </Card>
 
   <Card title="Shipping Plugins" icon="truck" href="/plugins/shipping-plugins">
-    Built-in FedEx, UPS, and USPS shipping plugins for comparison.
+    Built-in FedEx, UPS, and USPS REST API v3 shipping plugins.
   </Card>
 </CardGroup>

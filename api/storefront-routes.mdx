@@ -1,10 +1,10 @@
 ---
 title: "Site Store Pro Public Storefront Routes and URL Reference"
 sidebarTitle: "Storefront Routes"
-description: "Every public storefront route in Site Store Pro — shop, products, cart, checkout, dashboard, knowledge base, tickets, digital downloads, and live search API."
+description: "Every public storefront route in Site Store Pro — shop, products, cart, checkout, dashboard, authentication, knowledge base, tickets, digital downloads, and live search API."
 ---
 
-This page lists every public-facing route in Site Store Pro. All routes are accessible without authentication unless noted otherwise.
+This page lists every public-facing and customer-authenticated route in Site Store Pro. Routes are accessible without authentication unless noted otherwise.
 
 ---
 
@@ -12,20 +12,24 @@ This page lists every public-facing route in Site Store Pro. All routes are acce
 
 | Route | Description |
 | --- | --- |
-| `GET /shop` | Paginated catalog with category drill-down and brand filter panels |
+| `GET /` | Storefront homepage (loads CMS page with slug `home`, falling back to CMS page ID `1`) |
+| `GET /shop` | Paginated catalog with category drill-down, brand filters, sorting, and advanced attribute filters |
 | `GET /section/{category_slug}` | Category-filtered product catalog |
 | `GET /brands/{brand_slug}` | Brand-filtered product catalog |
 | `GET /items/{seo_link}` | Individual product detail page |
-| `GET /cart` | Shopping cart |
-| `GET /checkout` | Checkout form — guest details entry |
-| `GET /checkout/review` | Order review page with payment widget |
+| `GET /cart` | Shopping cart (also supports `?cart_token={session}` abandoned cart recovery links) |
+| `GET /shop/post-cart/{variantId}` | Post-cart cross-sell intermediary page (`shop.post-cart`) |
+| `GET /checkout` | Checkout form — customer & shipping details entry (supports `?edit=1` to bypass returning-customer auto-skip) |
+| `GET /checkout/review` | Order review page with shipping selection, coupon entry (if enabled), and payment widget |
 | `GET /checkout/success/{external_id}` | Post-purchase confirmation invoice |
-| `GET /downloads/{orderDetail}/{token}` | Secure digital download — token-gated, tied to a specific order line item |
-| `GET /cms-download/{id}` | CMS file delivery — no purchase required |
-| `GET /cart/recommendations/{productId}` | Post-cart cross-sell intermediary page |
-| `GET /{slug}` | Dynamic fallback CMS catch-all page view |
+| `GET /downloads/{orderDetail}/{token}` | Secure digital download — dual-UUID gated (`order_detail_external_id` + `order_external_id`) |
+| `GET /content-access/{token}` | Gated digital content token redemption — grants session purchase-gate bypass (supports guest buyers) and redirects to destination URL |
+| `GET /cms-download/{uuid}` | CMS file delivery — strict UUID format, no purchase required |
+| `GET /set-language/{code}` | Switch active storefront language (persists in session and 1-year cookie) |
 | `GET /category/{slug}` | CMS category archive landing page |
 | `GET /tag/{slug}` | CMS tag archive landing page |
+| `POST /page-unlock/{id}` | Access-code unlock submission for gated CMS pages (reCAPTCHA v3 protected) |
+| `GET /{slug}` | Dynamic fallback CMS catch-all page view |
 
 <Info>
   The `GET /{slug}` catch-all route resolves last in the routing stack. Any named route takes priority — only unmatched slugs fall through to the CMS page lookup.
@@ -33,36 +37,58 @@ This page lists every public-facing route in Site Store Pro. All routes are acce
 
 ---
 
+## Authentication & Account Conversion
+
+| Route | Middleware | Description |
+| --- | --- | --- |
+| `GET /register` | `guest` | Customer registration page |
+| `GET /login` | `guest` | Customer & staff login page |
+| `GET /forgot-password` | `guest` | Password reset request page |
+| `GET /reset-password/{token}` | `guest` | Password reset form |
+| `GET /auth/{provider}/redirect` | `guest` | Social OAuth redirect (`google`, `facebook`, `github`) |
+| `GET /auth/{provider}/callback` | `guest` | Social OAuth callback |
+| `GET /collect-email` | `guest` | Email collection fallback when an OAuth provider does not return an email address |
+| `GET /verify-code` | — | Email Two-Factor Authentication (2FA) 6-digit verification challenge (`?context=login\|checkout`) |
+| `GET /verify-email` | `auth` | Email verification notice page |
+| `GET /verify-email/{id}/{hash}` | `auth`, `signed`, `throttle:6,1` | Signed email verification link handler |
+| `GET /confirm-password` | `auth` | Password confirmation challenge |
+| `GET /account/set-password` | `auth` | Guest-checkout account conversion — lets verified guest buyers set a permanent password |
+| `GET /profile` | `auth` | Authenticated user profile & password settings |
+
+---
+
 ## Customer Dashboard & Helpdesk
 
-| Route | Description |
-| --- | --- |
-| `GET /dashboard` | Customer dashboard — admins and agents (roles 3–5) are automatically redirected to `/admin/dashboard` |
-| `GET /dashboard?tab=tickets` | Support tickets tab — view, filter, and track active and past ticket threads |
-| `GET /dashboard?tab=orders` | Order history tab — expandable row accordion with inline invoices |
-| `GET /dashboard?tab=downloads` | Digital downloads tab — expiration dates, remaining download count, secure links |
-| `GET /tickets/create` | Submit a new support ticket |
-| `GET /tickets/{id}` | Authenticated ticket thread view |
-| `GET /tickets/view/{token}` | Guest ticket thread — tokenized link, no authentication required |
-| `GET /kb` | Knowledge base landing page — category structure, search, and helpfulness ratings |
-| `GET /kb/{seo_link}` | Individual knowledge base article |
-| `GET /search` | Live search results page (pre-seeded CMS page powered by the Live Search plugin) |
-| `GET /api/live-search-api?q={query}` | Live search JSON API — returns category badges, product thumbnails, and content snippets |
+| Route | Middleware | Description |
+| --- | --- | --- |
+| `GET /dashboard` | `auth` | Customer dashboard — Admins (role `3`) and Order Processors (role `4`) redirect to `/admin/dashboard`; Ticket Managers (role `5`) redirect to `/admin/tickets`; unverified guests redirect to `/verify-email` → `/account/set-password` |
+| `GET /dashboard?tab=orders` | `auth` | Order history tab (default) — expandable invoices and self-service subscription cancellation |
+| `GET /dashboard?tab=downloads` | `auth` | Digital downloads tab — expiration dates, used/max download count, secure links (hideable via global settings) |
+| `GET /dashboard?tab=tickets` | `auth` | Support tickets tab — view, filter, and track ticket threads (hideable via global settings) |
+| `GET /tickets/create` | `auth`, `verified` | Submit a new support ticket |
+| `GET /tickets/{ticket}` | `auth`, `verified` | Authenticated ticket thread view |
+| `GET /tickets/{ticket}/attachments/{attachment}` | `auth`, `verified` | Authenticated ticket attachment download (ticket owner, Admin, or Ticket Manager) |
+| `GET /tickets/view/{token}` | — | Guest ticket thread — tokenized link with email verification and reCAPTCHA v3 |
+| `GET /kb` | — | Knowledge base landing page — category structure, search, and top-rated articles |
+| `GET /kb/{seo_link}` | — | Individual knowledge base article |
+| `GET /search` | — | Live search results page (pre-seeded CMS page powered by the Live Search plugin) |
 
 <Note>
-  The `/tickets/view/{token}` route is the **guest ticket access** path. It is included in all ticket notification emails so customers without accounts can still view and reply to their tickets.
+  The `/tickets/view/{token}` route is the **guest ticket access** path. It is included in ticket notification emails so customers without accounts can view and reply to their tickets after verifying their email address.
 </Note>
 
 ---
 
-## Public API
+## Public API & Health Endpoints
 
 | Route | Description |
 | --- | --- |
-| `POST /forms/{slug}/submit` | Submit an embedded CMS form — no authentication required. The `{slug}` parameter accepts either the form's text slug or its numeric ID. |
+| `GET /api/live-search-api?q={query}` | Live search JSON API — translation-aware, requires at least 2 characters, returns up to 15 results with thumbnails, category badges, and content snippets |
+| `POST /forms/{slug}/submit` | Submit an embedded CMS form — no authentication required. Accepts `{ "values": {...}, "recaptcha_token": "..." }`; `{slug}` accepts either the form's slug or numeric ID |
+| `GET /up` | Laravel built-in application health check endpoint |
 
 <Tip>
-  CMS forms are embedded in pages using the `[cms-form id={id}]` shortcode. The submission endpoint is called automatically by the form's built-in JavaScript handler — no custom code required.
+  CMS forms are embedded in pages using the `[cms-form id={id}]` shortcode. The submission endpoint is called automatically by the form's built-in Alpine.js/fetch handler — no custom code required.
 </Tip>
 
 ---
@@ -71,19 +97,19 @@ This page lists every public-facing route in Site Store Pro. All routes are acce
 
 ### Secure Digital Downloads
 
-`GET /downloads/{orderDetail}/{token}` enforces token-gated access:
+`GET /downloads/{orderDetail}/{token}` enforces dual-UUID token-gated access:
 
-- The `token` is unique to the order line item and generated at purchase time
-- Downloads respect expiration dates and remaining download count limits configured in the admin panel
-- Expired or exhausted download links return a `403` response
+- `{orderDetail}` uses the line item's auto-generated UUIDv4 (`order_detail_external_id`, with numeric ID retained only for legacy links)
+- `{token}` must match the parent order's `order_external_id` UUID
+- Downloads verify active order status, expiration dates, and `downloads_counter < downloads_max_allowed`
+- Direct external download URLs are proxied via a memory-safe 1 MB chunked stream (`streamDownload`) so the upstream URL stays hidden
+- Expired or exhausted links return a `403` response
 
 ### Live Search API
 
-`GET /api/live-search-api?q={query}` returns a JSON payload including:
+`GET /api/live-search-api?q={query}` returns a JSON payload (capped at 15 items) including:
 
 - Matched products with thumbnail images
 - Category badge labels
 - CMS page snippets
-- Relevance-sorted results
-
-This endpoint powers the `/search` results page and can be queried directly for headless or custom search integrations.
+- Relevance-sorted, locale-aware results (returns `[]` when `q` is fewer than 2 characters)

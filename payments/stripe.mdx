@@ -250,8 +250,17 @@ class StripeProcessorExtension extends Base
   </Step>
   <Step title="Set the webhook secret in .env">
     ```ini
+    # Production
     STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxx
+
+    # Sandbox / Test
+    STRIPE_SANDBOX_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxx
     ```
+
+    `StripeWebhookController` resolves the signing secret based on the Stripe processor's **Production** toggle in Admin:
+
+    - **Sandbox mode**: Uses `STRIPE_SANDBOX_WEBHOOK_SECRET` (or `services.stripe.sandbox_webhook_secret`), falling back to `STRIPE_WEBHOOK_SECRET` if unset.
+    - **Live mode**: Uses `STRIPE_WEBHOOK_SECRET` (or `services.stripe.webhook_secret`), falling back to `STRIPE_LIVE_WEBHOOK_SECRET` if unset.
   </Step>
   <Step title="Verify events are received">
     Use the Stripe Dashboard's "Send test webhook" feature to confirm your endpoint is reachable and the signature is verified correctly.
@@ -264,18 +273,19 @@ Signature verification uses `Stripe\Webhook::constructEvent()` with the `Stripe-
 
 | Event | Action |
 | --- | --- |
-| `payment_intent.succeeded` | Finds order by `authorization_code`, ensures status ≥ 1 (Open) |
-| `payment_intent.payment_failed` | Logs the failure |
-| `charge.refunded` | Sets order status to 3 (Refunded) |
-| `customer.created` | Stores `stripe_customer_id` on matching user |
-| `customer.subscription.created` | Extend for subscription entitlement grants |
-| `customer.subscription.updated` | Extend for plan changes |
-| `customer.subscription.deleted` | Extend for access revocation |
-| `invoice.payment_succeeded` | Extend for recurring renewals |
-| `invoice.payment_failed` | Extend for dunning/retry logic |
+| `payment_intent.succeeded` | Finds order by `authorization_code` (or `processor_response`), ensures status ≥ 1 (Open), and stores `stripe_customer_id` on the user |
+| `payment_intent.payment_failed` | Logs the failure with error details |
+| `charge.refunded` | Sets the matching order status to `3` (Refunded) |
+| `customer.created` | Stores `stripe_customer_id` on the matching user by email |
+| `customer.subscription.created` | Actively updates `order_details`: activates (`active_subscription = 1`, `subscription_status = 'active'`) when status is `active`, or cancels and revokes access when status is `canceled`, `incomplete_expired`, or `unpaid` |
+| `customer.subscription.updated` | Actively syncs `order_details`: sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday for `canceled`, `incomplete_expired`, or `unpaid`; sets active for `active` |
+| `customer.subscription.deleted` | Cancels matching `order_details` (`active_subscription = 0`, `subscription_status = 'cancelled'`) and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
+| `invoice.payment_succeeded` | Records recurring subscription renewal payments in `order_payments` with idempotency checks (skips duplicates and already-recorded initial checkout invoices) |
+| `invoice.paid` | Handled identically to `invoice.payment_succeeded` — records recurring subscription renewal payments in `order_payments` with idempotency checks |
+| `invoice.payment_failed` | Logs the failed invoice and subscription ID for review |
 
 <Info>
-  Subscription lifecycle events (`customer.subscription.*`, `invoice.*`) are currently **logged**. To act on these events — for example, granting or revoking subscription access — use the [Extension Override](#extension-override) pattern to add your business logic.
+  Subscription lifecycle and renewal events are actively processed out of the box. If you need to add custom business logic (such as external CRM syncs or custom dunning), use the [Extension Override](#stripe-payments-plugin-extension-override) pattern.
 </Info>
 
 ---

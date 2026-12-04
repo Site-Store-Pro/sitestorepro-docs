@@ -1,14 +1,22 @@
 ---
 title: "Bulk Product Import from CSV, TXT, or Excel Spreadsheets"
 sidebarTitle: "Bulk Import"
-description: "Import products, variants, images, digital downloads, events, and more from CSV, TXT, or Excel in Site Store Pro. Covers column mapping, category auto-creation, and SKU duplicate handling."
+description: "Import products, variants, images, digital downloads, and events from CSV, TXT, or Excel in Site Store Pro — column mapping, taxonomy auto-creation, SKU deduplication, and post-import reporting."
 ---
 
-The Bulk Product Import tool lets you load hundreds of products — complete with variants, images, categories, brands, inventory, tax settings, shipping weights, digital downloads, and event tickets — from a single CSV, TXT, or Excel file. The importer features smart header auto-detection, custom column mapping, a live row preview before committing, and a post-import report that details every record created, updated, or skipped.
+The Bulk Product Import tool lets you create or update hundreds of products — complete with variants, images, categories, brands, inventory, tax settings, shipping weights, digital downloads, and event tickets — from a single spreadsheet. The importer includes smart header auto-detection, manual column mapping, a live 50-row preview, per-product transaction safety, and a detailed post-import report.
+
+<Info>
+  **Bulk Product Import vs. Inventory Sync:** Use **Bulk Product Import** (`/admin/ecommerce/import`) to create new products, variants, categories, brands, images, and metadata (up to 10 MB). Use the **Inventory Console** (`/admin/ecommerce/inventory` — Tabs 2 and 3) for high-volume 10K–60K+ SKU stock and cost updates via CSV, FTP, or SFTP.
+</Info>
+
+---
 
 ## Accessing the Import Tool
 
-Navigate to **Admin → eCommerce → Import** to open the Bulk Product Import tool.
+Navigate to **Admin → eCommerce → Import** at `GET /admin/ecommerce/import` (**Admin-only**).
+
+- **Maximum Upload Size:** **10 MB** (`max:10240` KB)
 
 ---
 
@@ -19,43 +27,47 @@ Navigate to **Admin → eCommerce → Import** to open the Bulk Product Import t
     Standard comma-separated values
   </Card>
   <Card title=".txt" icon="file-lines">
-    Tab or custom delimiter-separated text files
+    Comma-separated plain text files
   </Card>
   <Card title=".xlsx / .xls" icon="file-excel">
     Microsoft Excel spreadsheets via `phpoffice/phpspreadsheet`
   </Card>
 </CardGroup>
 
+<Note>
+  `.txt` files are parsed as **comma-separated** values — not tab-delimited or custom-delimited. For pipe-, tab-, or semicolon-delimited stock feeds, use the [CSV Stock & Cost Import Wizard](/admin/inventory-warehouse#tab-2--csv-stock--cost-import-wizard).
+</Note>
+
 ### Excel Dependency
 
-Excel support requires the `phpspreadsheet` package:
+Excel support requires `phpoffice/phpspreadsheet`:
 
 ```bash
 composer require phpoffice/phpspreadsheet
 ```
 
 <Note>
-  If this package is not installed, `.xlsx` and `.xls` uploads will fail silently. CSV and TXT have no extra dependencies.
+  If `phpoffice/phpspreadsheet` is not installed, `.xlsx` and `.xls` uploads will fail. `.csv` and `.txt` require no extra dependencies.
 </Note>
 
 ---
 
 ## Sample Templates
 
-Ready-made sample files are available directly on the import page. Download either the **Sample CSV** or **Sample Excel** file — they contain all supported column headers and several example rows covering physical products, digital downloads, and event tickets.
+Download the built-in **Sample CSV** or **Sample Excel** template directly from `/admin/ecommerce/import`. Both templates include all supported column headers and example rows covering physical products, digital downloads, and event tickets.
 
 ---
 
 ## Smart Header Auto-Detection & Custom Field Mapping
 
-The importer reads the first row of your file and maps headers to Site Store Pro fields automatically. Matching is **case-insensitive** and works with both spaced forms (`Variant Attributes`) and underscored forms (`variant_attributes`). If your headers don't match, use the **Configure Field Mapping** dropdowns to assign columns manually.
+The importer inspects the first row of your file and maps columns to Site Store Pro fields automatically. Matching is **case-insensitive** and accepts both spaced (`Variant Attributes`) and underscored (`variant_attributes`) headers. Adjust any column manually using the **Configure Field Mapping** dropdowns.
 
 ### Supported Column Mappings
 
 <Accordion title="Product Fields">
 
   **`Title`**
-  The product title. **Required.** Rows sharing the exact same title are grouped into one parent product with multiple variants.
+  The product title (**Required**). Rows sharing the same title are grouped into one parent product with multiple variants.
   *Also detected as:* `product title`, `name`, `product_name`, `item_name`, `product`
 
   ---
@@ -67,7 +79,7 @@ The importer reads the first row of your file and maps headers to Site Store Pro
   ---
 
   **`Long Description`**
-  Full product description. HTML is accepted.
+  Full product description (HTML accepted).
   *Also detected as:* `long desc`, `long_description`, `description`, `body`, `details`, `content`
 
   ---
@@ -101,22 +113,22 @@ The importer reads the first row of your file and maps headers to Site Store Pro
 <Accordion title="Taxonomy Fields">
 
   **`Category`**
-  The category (or categories) to assign to the product. Supports multiple formats:
+  Category or categories to assign to the product. Supports:
 
   | Format | Example |
   | --- | --- |
   | Single name | `Electronics` |
-  | Hierarchy string | `Apparel > Outerwear > Jackets` |
+  | Hierarchy (`>` or `\|`) | `Apparel > Outerwear > Jackets` or `Apparel \| Outerwear \| Jackets` |
   | Comma-separated | `Electronics, Audio` |
   | JSON array | `["Electronics", "Gadgets"]` |
 
-  Missing parent or child categories are **created automatically** in the correct nesting order.
+  Missing parent or child categories are **created automatically** in nesting order and attached using `syncWithoutDetaching()` so existing category assignments on updated products are preserved.
   *Also detected as:* `categories`, `category_name`, `tags`, `departments`
 
   ---
 
   **`Brand`**
-  Brand name or slug. A new brand record is created automatically if the name doesn't match an existing one.
+  Brand name or slug. A new brand record is created automatically if no match exists.
   *Also detected as:* `brand_name`, `manufacturer`, `vendor`
 
 </Accordion>
@@ -124,7 +136,7 @@ The importer reads the first row of your file and maps headers to Site Store Pro
 <Accordion title="Image Fields">
 
   **`Thumbnail URL`**
-  URL or path for the small thumbnail image.
+  URL or path for the thumbnail image.
   *Also detected as:* `thumbnail_url`, `thumbnail url`, `thumb`, `thumb_url`, `small_image`
 
   ---
@@ -142,17 +154,17 @@ The importer reads the first row of your file and maps headers to Site Store Pro
   ---
 
   **`Image Source Type`**
-  Controls how image URLs are handled. Accepts `1` or `0`.
+  Controls how image URLs are stored. Accepts `1` or `0`:
 
-  | Value | Behaviour |
+  | Value | Behavior |
   | --- | --- |
-  | `1` | URL is stored directly — no file is downloaded (use for CDN-hosted images) |
-  | `0` | The image is downloaded via HTTP and saved to `storage/cms_product_imports/` |
+  | `1` | Stores the external URL directly without downloading (recommended for CDN-hosted images) |
+  | `0` | Downloads the image via HTTP (10-second timeout) to `storage/cms_product_imports/`; if the HTTP download fails or times out, the importer **automatically falls back to storing the direct external URL** so the product is not left without an image |
 
   *Also detected as:* `image_url_source`, `image source type`, `image_source_type`, `use_direct_url`
 
   <Warning>
-    Downloading large numbers of high-resolution images during import can be slow. Use Direct URL mode (`1`) for bulk imports with hundreds of images.
+    Downloading hundreds of high-resolution images during import can be slow. Use Direct URL mode (`1`) for large catalogs hosted on a CDN.
   </Warning>
 
 </Accordion>
@@ -160,88 +172,88 @@ The importer reads the first row of your file and maps headers to Site Store Pro
 <Accordion title="Variant Core Fields">
 
   **`Variant SKU`**
-  Unique SKU for this variant row. Used to detect existing records: a matching SKU triggers an **update** instead of an insert.
+  Unique SKU for this variant row. A matching existing SKU triggers an **update** instead of an insert.
   *Also detected as:* `variant_sku`, `variant sku`, `sku`, `product_sku`, `item_code`
 
   ---
 
   **`Variant Name`**
-  The label displayed above the option selector on the storefront — for example `"Choose Your Style:"` or `"Select a Size:"`. Saved to the `variant_label` column on the product record.
+  Display label above the storefront selector (saved to `products.variant_label`), e.g., `"Choose Your Style:"`. When `Variant Attributes` is empty, `Variant Name` also serves as a fallback attribute compiled to `{"Option": "<Variant Name>"}`.
   *Also detected as:* `variant_name`, `variant name`, `option name`, `option label`, `selector label`, `variant label`
 
   ---
 
   **`Variant Attributes`**
-  Key:value pairs that describe this specific variant option. Accepts two formats:
+  Key-value pairs describing this variant option. Accepts:
 
   | Format | Example |
   | --- | --- |
-  | Friendly string *(recommended)* | `Color:Black, Size:Medium` |
+  | Friendly string (`:` or `=`, separated by `,` or `\|`) | `Color:Black, Size:Medium` or `Color=Black \| Size=Medium` |
   | Raw JSON | `{"Color": "Black", "Size": "Medium"}` |
 
-  Both are auto-detected and stored as JSON in `product_variants.attributes`. In the live preview, parsed attributes are displayed as colour-coded badge pills.
+  Parsed attributes are stored as JSON in `product_variants.attributes` and displayed as color-coded pills in the live preview.
   *Also detected as:* `variant_attributes`, `variant attributes`, `attributes`, `options`, `specs`, `properties`
 
   ---
 
   **`Variant Price`**
-  Retail price override for this specific variant. Falls back to `Public Price` if left blank.
+  Retail price override for this variant. Falls back to `Public Price` if omitted.
   *Also detected as:* `variant_price`, `variant price`, `option_price`
 
   ---
 
   **`Variant Wholesale Price`**
-  Wholesale price override for this specific variant.
+  Wholesale price override for this variant.
   *Also detected as:* `variant_wholesale_price`, `variant wholesale price`, `variant wholesale`
 
   ---
 
   **`Stock Quantity`**
-  Initial stock level. Written to `products_inventory.quantity_available`.
+  Initial shelf stock written to `products_inventory.quantity_available`.
   *Also detected as:* `inventory`, `stock quantity`, `stock_quantity`, `stock`, `qty`, `quantity`, `inventory_level`
 
 </Accordion>
 
-<Accordion title="Fulfilment & Tax Fields">
+<Accordion title="Fulfillment & Tax Fields">
 
   **`Charge Tax`**
-  Whether sales tax applies to this variant. Defaults to `1` (taxable) if omitted.
-  Accepts: `1` = yes, `0` = no
+  Whether sales tax applies (`1` = taxable, `0` = exempt; defaults to `1`).
   *Also detected as:* `charge_tax`, `charge tax`, `taxable`, `sales_tax`
 
   ---
 
   **`Shipping`**
-  Whether this variant requires physical shipping. Defaults to `1`. Set to `0` for digital or in-person items.
-  Accepts: `1` = shippable, `0` = not shippable
+  Whether physical shipping is required (`1` = shippable, `0` = non-shippable; defaults to `1`).
   *Also detected as:* `shipping`, `shippable`, `requires_shipping`, `physical`
 
   ---
 
   **`Weight`**
-  Item weight used for shipping rate calculations. Enter a numeric value.
+  Numeric item weight used for shipping rate calculations.
   *Also detected as:* `weight`, `item_weight`, `product_weight`, `ship_weight`
 
   ---
 
   **`Weight Type`**
-  Unit of measurement for the weight. Defaults to `lbs` if omitted.
-  Accepts: `lbs`, `ozs`, `kg`, `g`
+  Unit of measurement for weight (defaults to `lbs`). Accepts `lbs`, `ozs`, `kg`, or `g`.
   *Also detected as:* `weight_type`, `weight type`, `weight_unit`, `unit_of_weight`
+
+  <Note>
+    Note that the bulk importer accepts `ozs` for ounces, whereas the manual variant editor labels ounces as `oz`.
+  </Note>
 
 </Accordion>
 
 <Accordion title="Digital Download Fields">
 
   **`Downloadable`**
-  Marks this variant as a digital product. When enabled, stock is treated as unlimited and the `Shipping` flag is ignored.
-  Accepts: `1` = digital item, `0` = physical item
+  Marks the variant as a digital product (`1` = digital, `0` = physical). Stock is treated as unlimited and `Shipping` is ignored.
   *Also detected as:* `download_item`, `download item`, `downloadable`, `digital`, `is_digital`, `is_download`
 
   ---
 
   **`Direct Download URL`**
-  A direct URL to the downloadable file (PDF, ZIP, MP3, etc.). Stored in `product_variants.direct_download_url`.
+  Direct URL to the downloadable asset stored in `product_variants.direct_download_url`.
   *Also detected as:* `direct_download_url`, `download_url`, `download url`, `file_url`, `digital_url`, `asset_url`
 
 </Accordion>
@@ -249,101 +261,79 @@ The importer reads the first row of your file and maps headers to Site Store Pro
 <Accordion title="Event / Ticket Fields">
 
   **`Is Event`**
-  Marks this variant as an event ticket. When enabled, the importer creates or updates a `product_variant_events` child record using the event fields below.
-  Accepts: `1` = event, `0` = not an event
+  Marks this variant as an event ticket (`1` = event, `0` = not an event) and creates or updates its `product_variant_events` record.
   *Also detected as:* `is_event`, `is event`, `event`, `ticket`
 
   ---
 
   **`Event Title`**
-  Display name for this event occurrence (e.g. `"Annual Gala — Chicago"`). Saved to `event_label` on the event record.
+  Display name saved to `event_label` (e.g., `"Annual Gala — Chicago"`).
   *Also detected as:* `event_label`, `event label`, `event_title`, `event title`, `event_name`, `event name`
 
   ---
 
   **`Event Location`**
-  Venue name or address for the event.
+  Venue name, address, or meeting URL.
   *Also detected as:* `event_location`, `event location`, `venue`, `location`
 
   ---
 
   **`Event Start Date`**
-  Event start date and time. Format: `YYYY-MM-DD HH:MM` (e.g. `2025-10-15 09:00`).
+  Start date and time in `YYYY-MM-DD HH:MM` format (e.g., `2025-10-15 09:00`).
   *Also detected as:* `event_start_date`, `event start date`, `start_date`, `start date`, `event_start`, `event date`
 
   ---
 
   **`Event End Date`**
-  Event end date and time. Same format as start date.
+  Optional end date and time in `YYYY-MM-DD HH:MM` format.
   *Also detected as:* `event_end_date`, `event end date`, `end_date`, `end date`, `event_end`
 
 </Accordion>
 
 ---
 
-## Multi-Variant Grouping & Duplicate Handling
+## Multi-Variant Grouping, Taxonomy & Runtime Resilience
 
 <Steps>
   <Step title="Group Rows by Title">
-    Multiple rows that share the **exact same `Title`** value are automatically merged into a **single parent product** with multiple variant children. Matching is case-insensitive after slug normalisation.
+    Rows sharing the **exact same `Title`** (matched case-insensitively after slug normalization) are grouped into a **single parent product** with multiple variants.
   </Step>
   <Step title="Single-Variant Fallback">
-    If a row has no variant attributes defined, a single default variant is still created — every product always has at least one purchasable option.
+    Rows without variant attributes still generate one default variant (or `{"Option": "<Variant Name>"}` when `Variant Name` is provided) so every product has a purchasable option.
   </Step>
-  <Step title="SKU-Based Duplicate Detection">
-    If a row's `Variant SKU` exactly matches an existing variant in the database, the importer **updates** that variant instead of creating a duplicate. Unmatched SKUs are always inserted as new variants.
+  <Step title="SKU-Based Deduplication">
+    An exact `Variant SKU` match **updates** the existing variant instead of inserting a duplicate, making re-runs idempotent.
+  </Step>
+  <Step title="Taxonomy Auto-Creation">
+    Missing brands are auto-created on the fly. Missing categories in `>` or `|` hierarchy paths are created recursively and linked via `syncWithoutDetaching()`.
   </Step>
 </Steps>
 
-<Tip>
-  Running the importer twice with the same file is safe — matched SKUs are updated rather than duplicated.
-</Tip>
+### Runtime Resilience
+
+To handle large spreadsheets reliably without partial writes:
+
+- PHP execution limits are automatically raised during import (`set_time_limit(0)` and `512M` memory limit).
+- Each parent product group runs inside its own **database transaction** — if one product fails, only that product group rolls back and is recorded in **Row Errors**, while the remaining products continue importing cleanly.
 
 ---
 
-## Taxonomy Auto-Creation
-
-You do not need to pre-create categories or brands before importing.
-
-<Tabs>
-  <Tab title="Categories">
-    - Hierarchy strings (e.g. `Apparel > Outerwear > Jackets`) are parsed recursively
-    - Any missing parent or child category is created automatically in the correct nesting order
-    - The product is linked to all resolved category IDs in the hierarchy
-    - Comma-separated values create or match each category independently
-  </Tab>
-  <Tab title="Brands">
-    - If the brand name does not match any existing brand, a new brand record is created automatically
-    - The new brand is immediately available in the Brands admin panel
-  </Tab>
-</Tabs>
-
----
-
-## Admin Dashboard Features
+## Live Preview & Post-Import Report
 
 ### Live Preview
 
-Before executing the import, a parsed rows preview table (up to 50 rows) is rendered showing how your file will be interpreted:
-
-- Product title, category, brand, and prices
-- Variant SKU and the resolved Variant Name / Label
-- Variant Attributes rendered as colour-coded badge pills (`Color: Black` · `Size: Medium`)
-- Image mode indicator (Direct URL vs. Local Download)
-
-Review this carefully before pressing **Run Import**.
+Before executing the import, the importer renders a **50-row live preview** showing product title, categories, brand, prices, variant SKU, resolved attributes as color-coded pills, and image source mode. Review the preview before clicking **Run Import**.
 
 ### Post-Import Report
 
-After the import completes, a summary report is displayed:
+Once finished, a top status banner displays the combined variant total (`variants_created + variants_updated`) above a **7-card summary grid**:
 
-| Metric | Description |
+| Summary Card | Description |
 | --- | --- |
-| Products created | New `Product` records inserted |
-| Products updated | Existing products updated by title/slug match |
-| Variants created | New `ProductVariant` records inserted |
-| Variants updated | Existing variants updated by SKU match |
-| Categories auto-created | New category records created during taxonomy parsing |
-| Brands auto-created | New brand records created |
-| Images processed | Total image URLs stored or files downloaded |
-| Row errors | Rows that failed with error messages |
+| **Products Created** | New `Product` records inserted |
+| **Products Updated** | Existing products matched by title/slug and updated |
+| **Variants Created** | New `ProductVariant` records inserted |
+| **Categories Created** | New category records auto-created during taxonomy parsing |
+| **Brands Auto-Created** | New brand records auto-created |
+| **Images Processed** | Total image URLs stored or downloaded |
+| **Row Errors** | Rows that failed validation or rolled back, with detailed error messages |

@@ -1,10 +1,28 @@
 ---
 title: "Site Store Pro Shortcode Reference: All Tags and Parameters"
 sidebarTitle: "Shortcodes"
-description: "All Site Store Pro shortcodes with examples — page, product, category and brand links, downloads, code embeds, CMS forms, and plugin blocks with parameters."
+description: "All Site Store Pro shortcodes with examples — site URL, page/product/category/brand links, list menus, downloads, code embeds, CMS forms, all 13 built-in display plugins, header/footer tokens, and Blade directives."
 ---
 
-Shortcodes let you embed dynamic content — links, downloads, plugins, forms, and more — anywhere in CMS page bodies, sidebars, and product descriptions by writing a simple tag. Site Store Pro processes shortcodes through two independent pipelines; see [Shortcode Pipelines](/api/shortcode-pipelines) for how and where each shortcode resolves.
+Shortcodes let you embed dynamic content — links, downloads, plugins, forms, modals, slideshows, FAQs, and more — in CMS page bodies, sidebars, product descriptions, list menus, and header/footer layouts. See [Shortcode Pipelines](/api/shortcode-pipelines) for the exact execution order and supported contexts.
+
+---
+
+## Site URL Shortcodes
+
+Expand to the application's root URL (`url('/')`). Useful for portable internal links and assets across local, staging, and production domains.
+
+```text
+[site_url]
+[site-url]
+[url]
+```
+
+**Example:**
+
+```html
+<a href="[site_url]/shop">Browse the Store</a>
+```
 
 ---
 
@@ -37,14 +55,14 @@ Browse the [category:5 label="Audio Equipment"] collection.
 ```
 
 <Note>
-  Link shortcodes are resolved by **Pipeline A** (the `ProcessShortcodes` middleware) and work in CMS page bodies, sidebars, product descriptions, list menu items, and footer layouts.
+  Link shortcodes are resolved by **Pipeline A** (`ProcessShortcodes` middleware) and work in CMS page bodies, sidebars, product descriptions, list menu items, and header/footer layouts.
 </Note>
 
 ---
 
 ## List Menu Shortcode
 
-Embeds a complete list menu (nav list) by its ID. The list is rendered as a `<ul>/<li>` HTML structure with `<a>` tags.
+Embeds a reusable list menu by its ID as a `<ul id="cms-menu-{id}" class="cms-list-menu">` HTML block (along with any custom CSS configured on the menu).
 
 ```text
 [list:{id}]                                 — embed entire list menu by ID
@@ -56,41 +74,42 @@ Embeds a complete list menu (nav list) by its ID. The list is rendered as a `<ul
 [list:3]
 ```
 
-This renders the full list menu with ID 3, including any nested `[download:N]` or `[plugin:slug]` shortcodes within list items — these are resolved automatically as part of list menu rendering.
+Nested link shortcodes, `[site_url]`, `[download:...]`, `[code-embed:...]`, `[cms-form ...]`, and `[plugin:...]` tags inside list menu items are resolved automatically during rendering.
 
 ---
 
 ## CMS Downloads
 
-Embed downloadable files with auto-detected rendering based on file type.
+Embed downloadable files with auto-detected rendering based on file type. New downloads use **UUID-first syntax** (legacy numeric IDs remain supported for backward compatibility).
 
 ```text
-[download:{id}]                             — embed download (auto-detects file type)
-[download:{id} label="Custom Link Text"]   — override the link or player label
+[download:{uuid}]                           — embed download by UUID (recommended)
+[download:{uuid} label="Custom Link Text"]  — override the link or player label
+[download:{id}]                             — legacy numeric ID syntax (supported)
 ```
 
 ### Auto-Detection Behavior
 
-| File Type | Rendered Output |
-| --- | --- |
-| Image (jpg, png, gif, webp, etc.) | Inline `<img>` tag |
-| Video (mp4, webm, etc.) | Video.js player |
-| Audio (mp3, ogg, wav, etc.) | Video.js audio player |
-| All other files | Styled download link with file icon |
+| File Type | Extensions | Rendered Output |
+| --- | --- | --- |
+| Image | `jpg`, `jpeg`, `jpe`, `png`, `gif`, `webp`, `svg`, `svgz`, `bmp`, `ico`, `avif` | Inline `<img>` tag |
+| Video | `mp4`, `webm`, `ogg`, `mov`, `m4v` | Video.js 8.5.0 player |
+| Audio | `mp3` only | Video.js audio player |
+| All other files | PDF, ZIP, DOCX, etc. | Styled download link with file icon |
 
 **Examples:**
 
 ```text
-[download:14]
+[download:550e8400-e29b-41d4-a716-446655440000]
 
-[download:22 label="Download the Setup Guide (PDF)"]
+[download:550e8400-e29b-41d4-a716-446655440000 label="Download the Setup Guide (PDF)"]
 ```
 
 ---
 
 ## Code & Video Embeds
 
-Embed YouTube videos, Vimeo videos, or raw HTML snippets stored as embed records in the admin panel.
+Embed YouTube videos, Vimeo videos, or raw HTML snippets stored as embed records in `/admin/cms-embeds`.
 
 ```text
 [code-embed:{id}]                           — embed by record ID
@@ -103,15 +122,11 @@ Embed YouTube videos, Vimeo videos, or raw HTML snippets stored as embed records
 [code-embed:7]
 ```
 
-<Info>
-  Embed records are managed at `GET /admin/cms-embeds`. Each record stores either an iframe embed code (YouTube/Vimeo) or an arbitrary HTML snippet.
-</Info>
-
 ---
 
 ## CMS Forms
 
-Embed a contact, subscription, or custom form built in the admin panel.
+Embed a contact, lead-capture, or custom form built in `/admin/cms-forms`.
 
 ```text
 [cms-form id={id}]                          — embed form by record ID
@@ -123,113 +138,289 @@ Embed a contact, subscription, or custom form built in the admin panel.
 [cms-form id=4]
 ```
 
-The form renders with its configured fields and submits to `POST /forms/{slug}/submit`. No custom JavaScript is required — the submission handler is included automatically.
+The form renders with its configured fields and submits asynchronously to `POST /forms/{slug}/submit` with built-in Alpine.js validation error rendering and optional Google reCAPTCHA v3 protection.
 
 ---
 
 ## Plugin Shortcodes
 
-Embed any active display plugin by its slug. Parameters vary by plugin.
+Embed any active display plugin by its slug. Underscores in plugin slugs are automatically normalized to hyphens.
 
 ```text
 [plugin:{slug}]                             — embed display plugin
 [plugin:{slug} param=value param2=value2]   — with parameters
 ```
 
-### Built-in Plugin Shortcodes
+<Info>
+  If you install a pricing-grid plugin under slug `pricing-grid-2026`, the aliases `pricing-grid`, `pricing`, `pricing-table`, `visperity-pricing`, `visperity-pricing-grid`, `visperity-plans`, and `plans` automatically resolve to it.
+</Info>
 
-#### Slideshow
+### Built-in Display Plugins (All 13)
+
+#### 1. Slideshow (`slideshow-2026`)
 
 ```text
 [plugin:slideshow-2026]
-[plugin:slideshow-2026 id=3 nav=off]
+[plugin:slideshow-2026 id=3 nav=on paging=on autoplay=on speed=5000 effect=fade]
 ```
 
-| Parameter | Description |
-| --- | --- |
-| `id` | Slideshow record ID — defaults to the first active slideshow |
-| `nav` | `on` (default) or `off` — show/hide navigation arrows |
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `id` | integer | Slideshow record ID — defaults to the first active slideshow |
+| `nav` | `on` (default), `off` | Show or hide previous/next arrows |
+| `paging` | `on` (default), `off` | Show or hide pagination dots |
+| `autoplay` | `on` (default), `off` | Enable automatic slide advancement |
+| `speed` | integer (ms) | Autoplay delay in milliseconds (default `5000`) |
+| `effect` | string | Swiper transition effect (default `fade`) |
+| `custom_css` | string | Scoped custom CSS rules |
 
 ---
 
-#### Featured Products
+#### 2. Featured Products (`featured-items`)
 
 ```text
 [plugin:featured-items]
-[plugin:featured-items display=grid cols=3 max=6]
+[plugin:featured-items display=grid cols=4 max=8 sort=random badge=on]
 ```
 
 | Parameter | Options | Description |
 | --- | --- | --- |
 | `display` | `grid`, `slider` | Layout style |
-| `cols` | `2`, `3`, `4` | Number of columns (grid mode) |
-| `max` | integer | Maximum number of products to display |
-|  |  |  |
+| `cols` | `2`–`6` (default `4`) | Columns per row (grid mode) |
+| `max` | integer | Maximum products to display |
+| `sort` | `random` (default), `name`, `price`, `newest` | Ordering mode |
+| `header` | string | Optional section heading |
+| `nav` | `on` (default), `off` | Slider navigation arrows |
+| `autoplay` | `on`, `off` | Slider autoplay |
+| `slides` | integer (default `4`) | Visible slides per view (slider mode) |
+| `speed` | integer (default `4000`) | Slider autoplay delay (ms) |
+| `badge` | `on` (default), `off` | Show or hide Featured badge |
+| `custom_css` | string | Scoped custom CSS |
 
 ---
 
-#### Cross-Sell Products
+#### 3. Cross-Sell Products (`cross-sell-list`)
 
 ```text
 [plugin:cross-sell-list product_id=42]
-[plugin:cross-sell-list product_id=42 display=slider]
+[plugin:cross-sell-list product_id=42 display=slider max=8 cols=4 sort=sort_order]
 ```
 
 | Parameter | Options | Description |
 | --- | --- | --- |
-| `product_id` | integer | Source product ID for cross-sell relationship lookup |
+| `product_id` | integer | Source product ID for cross-sell lookup |
 | `display` | `grid`, `slider` | Layout style |
+| `max` | integer (default `12`) | Maximum cross-sell products |
+| `sort` | `sort_order` (default), `name`, `newest` | Ordering mode |
+| `header` | string | Optional heading |
+| `cols` | `2`–`6` (default `4`) | Columns per row (grid mode) |
+| `nav` | `on` (default), `off` | Slider arrows |
+| `autoplay` | `on`, `off` | Slider autoplay |
+| `slides` | integer (default `4`) | Visible slides per view |
+| `speed` | integer (default `4000`) | Autoplay delay (ms) |
+| `custom_css` | string | Scoped custom CSS |
 
 ---
 
-#### Events Calendar
+#### 4. Events Calendar (`events-calendar-2026`)
 
 ```text
 [plugin:events-calendar-2026]
-[plugin:events-calendar-2026 layout=list max=20]
+[plugin:events-calendar-2026 layout=list max=20 category=workshops]
 ```
 
 | Parameter | Options | Description |
 | --- | --- | --- |
-| `layout` | `calendar`, `list` | Display mode |
-| `max` | integer | Maximum events shown (list mode) |
+| `layout` | `month` (default), `list`, `grid` | Calendar month grid, agenda list, or card grid |
+| `max` | integer (default `50`) | Maximum events shown |
+| `header` | string | Section title (default `Upcoming Events Calendar`) |
+| `category` | slug or ID | Filter events to a specific product category |
+| `custom_css` | string | Scoped custom CSS |
 
 ---
 
-#### Live Search Widget
+#### 5. Live Search Widget (`live-search-2026`)
 
 ```text
 [plugin:live-search-2026]
-[plugin:live-search-2026 mode=results layout=grid]
+[plugin:live-search-2026 mode=results layout=grid placeholder="Search store..."]
 ```
 
 | Parameter | Options | Description |
 | --- | --- | --- |
-| `mode` | `bar`, `results` | `bar` = search input only; `results` = full results page display |
+| `mode` | `input` (default), `results` | `input` renders the live search bar; `results` renders the full results view |
 | `layout` | `list`, `grid` | Results layout style |
+| `placeholder` | string | Search input placeholder text |
+| `button_label` | string | Search button label |
+| `query` | string | Pre-populated query string |
+| `default_css` | `on`, `off` | Toggle built-in styles |
+| `custom_css` | string | Scoped custom CSS |
+| `custom_js` | string | Custom JavaScript hook |
 
 ---
 
-#### Social Icons
+#### 6. Social Icons (`social-icons-2026`)
 
 ```text
-[plugin:social-icons-2026 size=md font_awesome=on]
+[plugin:social-icons-2026 size=md align=center style=circle font_awesome=on]
 ```
 
 | Parameter | Options | Description |
 | --- | --- | --- |
 | `size` | `sm`, `md`, `lg` | Icon size |
-| `font_awesome` | `on`, `off` | Use Font Awesome icon set |
+| `align` | `left` (default), `center`, `right` | Horizontal alignment |
+| `style` / `icon_style` | `non-circle` (default), `circle`, `rounded` | Icon frame shape |
+| `font_awesome` | `on`, `off` | Use Font Awesome icons |
+| `phone`, `email`, `facebook`, `twitter`, `instagram`, `youtube`, `linkedin`, `pinterest`, `tiktok` | string / URL | Per-embed link overrides |
+| `header_color` / `header_icon_color`, `footer_color` / `footer_icon_color`, `color` / `color_override` | hex color | Color overrides |
+| `custom_css` | string | Scoped custom CSS |
+
+---
+
+#### 7. Brands Display (`brands-2026`)
+
+```text
+[plugin:brands-2026 display=slider max=12 cols=4 header="Featured Brands"]
+```
+
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `display` | `slider` (default), `grid`, `list` | Layout style |
+| `max` | integer (default `12`) | Maximum brands to display |
+| `cols` | `2`–`6` (default `4`) | Columns per row |
+| `header` | string | Heading (default `Featured Brands`) |
+| `autoplay` | `on` (default), `off` | Slider autoplay |
+| `show_label` | boolean (default `true`) | Show brand names |
+| `show_navigation` | boolean (default `true`) | Show slider arrows |
+| `show_pagination` | boolean (default `true`) | Show slider pagination dots |
+| `custom_css` | string | Scoped custom CSS |
+
+---
+
+#### 8. Top-Level Categories Display (`categories-2026`)
+
+Displays active top-level categories where `is_visible_in_menu = true` and at least one plugin display flag (`display_label_in_plugins` or `display_image_in_plugins`) is enabled.
+
+```text
+[plugin:categories-2026 display=grid cols=4 max=12 header="Top Categories"]
+```
+
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `display` | `grid` (default), `list`, `slider` | Layout style |
+| `max` | integer (default `12`) | Maximum categories |
+| `cols` | `2`–`6` (default `4`) | Columns per row |
+| `header` | string | Heading (default `Top Categories`) |
+| `custom_css` | string | Scoped custom CSS |
+
+---
+
+#### 9. FAQ Accordion (`faqs-2026`)
+
+```text
+[plugin:faqs-2026 header="Frequently Asked Questions" open_first=true allow_multiple=false]
+```
+
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `header` / `header_title` | string | Heading (defaults to site label `faqs.header_title`) |
+| `show_header` | boolean (default `true`) | Show or hide the section heading |
+| `open_first` | boolean (default `false`) | Expand the first FAQ item on load |
+| `allow_multiple` / `multiple` | boolean (default `false`) | Allow multiple panels open simultaneously |
+| `max` / `max_items` | integer (default `0` = unlimited) | Maximum FAQs shown |
+| `custom_css` | string | Scoped custom CSS |
+
+---
+
+#### 10. CMS Modal (`modal`)
+
+```text
+[plugin:modal id=5]
+```
+
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `id` | integer (**required**) | `CmsModal` record ID configured at `/admin/modals` |
+| `custom_css` | string | Additional scoped CSS |
+
+See [CMS Modals](/cms/modals) for positioning, auto-open delays, cookie suppression, trigger selectors, and the `window.cmsModalOpen_{id}()` JS API.
+
+---
+
+#### 11. Order Status Tracker (`order-tracker-2026`)
+
+Allows guests and customers to look up an order by invoice number and email, view tracking and download links, and cancel active recurring subscriptions.
+
+```text
+[plugin:order-tracker-2026 header="Track Your Order"]
+```
+
+| Parameter | Description |
+| --- | --- |
+| `header` | Heading (default `Order Lookup \| Subscription Management`) |
+| `order_number_label`, `email_label`, `button_label`, `error_not_found`, `status_label`, `date_label`, `total_label`, `tracking_label`, `items_label` | Custom field & display label overrides |
+| `custom_css` | Scoped custom CSS |
+
+---
+
+#### 12. Site News Flash Ticker (`newsflash-2026`)
+
+```text
+[plugin:newsflash-2026 message="Free shipping over $75!" link="/shop" dismissible=on]
+```
+
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `message` | string | Announcement message |
+| `bg_color` | hex / CSS color | Background color (default `transparent`) |
+| `text_color` | hex / CSS color | Text color |
+| `link` | URL | Optional call-to-action destination |
+| `link_text` | string | Link text (default `Learn More`) |
+| `dismissible` | `on`, `off` (default) | Allow visitors to close the banner |
+| `custom_css` | string | Scoped custom CSS |
+
+---
+
+#### 13. Testimonials Display (`testimonials-2026`)
+
+```text
+[plugin:testimonials-2026 display=slider max=6 cols=3 rating=on quote_icon=quote-left]
+```
+
+| Parameter | Options | Description |
+| --- | --- | --- |
+| `display` | `slider` (default), `list` | Layout style |
+| `max` | integer (default `6`) | Maximum testimonials shown |
+| `cols` | `1`–`4` (default `3`) | Columns per row |
+| `header` | string | Optional section heading |
+| `quote_icon` | `quote-left`, `double-quote`, `none` | Decorative quote icon style |
+| `rating` | `on` (default), `off` | Display 1–5 star ratings |
+| `custom_css` | string | Scoped custom CSS |
+
+---
+
+## Header & Footer Builder Mustache Tokens
+
+Inside Header & Footer Builder blocks (`/admin/cms-header-footer`), `HeaderFooterParserService` expands these tokens before running Pipeline B:
+
+| Token(s) | Output |
+| --- | --- |
+| `{{year}}`, `{{Year}}`, `#year#` | Current 4-digit year |
+| `{{Search Bar: Live Keyword Search}}`, `{{Search Bar}}`, `{{search_bar}}` | Expands to `[plugin:live-search-2026]` |
+| `{{Navigation Bar}}`, `{{navigation_bar}}`, `{{top_nav_container}}` | Renders primary dynamic navigation menu (`components.nav-dynamic`) |
+| `{{Cart Features}}`, `{{cart_features}}`, `{{header_features}}`, `{{Cart & User Account Icons}}`, `{{cart_user_account_icons}}`, `{{Cart & User Account}}`, `{{cart_account}}`, `{{user_account_icons}}` | Renders slide-cart trigger with live badge, account/login link, and dark-mode toggle (if enabled) |
+| `{{News Flash Display}}`, `{{news_flash}}` | Expands to `[plugin:newsflash-2026]` |
+| `{{Social Media Icons (Small)}}`, `{{social_icons}}` | Expands to `[plugin:social-icons-2026]` |
+| `{{menu\|\|id}}` or `{{menu\|\|id, label}}` | Renders List Menu `#id` |
+| `{{category\|\|id, label}}`, `{{subcategory\|\|id, label}}`, `{{brand\|\|id, label}}` | Renders link to category, subcategory, or brand |
 
 ---
 
 ## Blade Directives
 
-Blade directives are supported in CMS page bodies, sidebars, and product descriptions. They are processed by **Pipeline B** (`ContentParserService`) via `Blade::render()`.
+Blade directives are supported in Pipeline B fields (CMS page bodies, sidebars, product descriptions, and Header/Footer blocks) via `Blade::render()`.
 
-### Authentication-Conditional Content
-
-Show different content to logged-in vs. guest visitors:
+### Authentication & Role-Based Content
 
 ```blade
 @auth
@@ -237,25 +428,28 @@ Show different content to logged-in vs. guest visitors:
 @else
     <p>Sign in to unlock wholesale rates.</p>
 @endauth
-```
 
-### Role-Based Content
-
-Show content only to users with a specific role:
-
-```blade
 @if(auth()->user()?->role_id == 2)
     <p>You qualify for our wholesale discount program.</p>
 @endif
 ```
 
+### Dynamic Site Labels
+
+Use the `@label` directive to output a customizable, translatable UI label managed in `/admin/site-labels`:
+
+```blade
+@label('catalog.quick_shop', 'Quick Shop')
+```
+
 <Warning>
-  Blade directives are compiled with `Blade::render()` — this is powerful but means any valid Blade syntax will execute. Only use Blade directives in content you fully control. Do not render untrusted user-submitted content through this pipeline.
+  Blade directives are compiled with `Blade::render()` — any valid Blade syntax will execute. Only use Blade directives in admin-controlled content, never on untrusted user submissions.
 </Warning>
 
 | Directive | Description |
 | --- | --- |
 | `@auth` / `@else` / `@endauth` | Conditionally show content to authenticated users |
 | `@if(...)` / `@endif` | Arbitrary PHP conditionals — supports role checks, feature flags, etc. |
+| `@label('section.key', 'Fallback')` | Render a translatable Site Label from `/admin/site-labels` |
 | `{{ expression }}` | Echo escaped output |
 | `{!! expression !!}` | Echo unescaped output |

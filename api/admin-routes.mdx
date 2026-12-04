@@ -1,110 +1,138 @@
 ---
 title: "Site Store Pro Admin Panel Routes: Complete Route Reference"
 sidebarTitle: "Admin Routes"
-description: "Complete reference of all Site Store Pro admin routes — e-commerce, CMS, helpdesk, user management, plugins, and settings — with access role requirements."
+description: "Complete reference of all Site Store Pro admin routes — e-commerce, reports, CMS, helpdesk, user management, multilingual queue monitor, plugins, and settings — with exact role middleware."
 ---
 
-All admin routes are protected by authentication and require a staff role (roles 3, 4, or 5). Customers attempting to access `/admin/*` routes are redirected to the customer login page.
+All admin routes require authentication (`auth` and `verified`) plus one of three role-based middleware groups:
+
+- **`order_processor`** — Accessible to **Admin** (`role_id = 3`) and **Order Processor** (`role_id = 4`)
+- **`ticket_manager`** — Accessible to **Admin** (`role_id = 3`) and **Ticket Manager** (`role_id = 5`)
+- **`admin`** — Accessible to **Admin** (`role_id = 3`) only
 
 ---
 
-## Admin Dashboard
+## Admin Dashboard & Reports (`order_processor`)
 
-| Route | Description |
-| --- | --- |
-| `GET /admin/dashboard` | Main admin home — KPI cards, revenue trends, conversion funnel, and top spender rankings |
+| Route | Access | Description |
+| --- | --- | --- |
+| `GET /admin/dashboard` | Admin, Order Processor | Main admin home — all-time KPI cards, draggable analytics widgets, recent orders, and demo purge banner |
+| `GET /admin/reports` | Admin, Order Processor | Reports & Analytics hub — 6 interactive dashboards and 6 CSV/Excel exporters |
 
 ---
 
 ## E-Commerce Admin
 
-| Route | Description |
-| --- | --- |
-| `GET /admin/pending-orders` | Pending orders list — non-completed orders, paginated 25 per page |
-| `GET /admin/ecommerce/products` | Product list — 25 per page |
-| `GET /admin/ecommerce/products/{id}/edit` | Product editor — pricing, variants, images, descriptions, SEO |
-| `GET /admin/ecommerce/categories` | Category tree — 25 per page |
-| `GET /admin/ecommerce/brands` | Brand manager — 25 per page |
-| `GET /admin/ecommerce/orders` | Order list — 25 per page |
-| `GET /admin/ecommerce/orders/{id}` | Order invoice and refund portal |
-| `GET /admin/ecommerce/inventory` | Inventory editor — 25 per page |
-| `GET /admin/ecommerce/shipping` | Shipping & Taxes Console — carrier rates, merchant location, currency, VAT |
-| `GET /admin/ecommerce/discounts` | Discounts CRUD list — 25 per page |
-| `GET /admin/ecommerce/discounts/create` | Create new discount code or rule |
-| `GET /admin/ecommerce/discounts/{id}/edit` | Edit existing discount |
-| `GET /admin/ecommerce/discounts/config` | Storewide discount configuration settings |
-| `GET /admin/ecommerce/reviews` | Global product reviews moderation queue |
-| `GET /admin/ecommerce/import` | Bulk product import |
-| `GET /admin/ecommerce/checkout/processors` | Payment processors configuration and checkout custom fields |
+| Route | Access | Description |
+| --- | --- | --- |
+| `GET /admin/pending-orders` | Admin, Order Processor | Pending orders queue (Pending, Partially Shipped, Back Ordered, Awaiting Check/PO) — 25 per page |
+| `GET /admin/ecommerce/products` | Admin, Order Processor | Product catalog — live search, advanced filters, inline active toggle, expandable variants — 25 per page |
+| `GET /admin/ecommerce/products/create` | Admin, Order Processor | Create a new product |
+| `GET /admin/ecommerce/products/{id}/edit` | Admin, Order Processor | Full product editor — details, variants, pricing, images, downloads, marketplace settings, customizations, cross-selling, translations |
+| `GET /admin/ecommerce/orders` | Admin, Order Processor | Orders list — searchable by invoice number, customer name, or email — 25 per page |
+| `GET /admin/ecommerce/orders/{id}` | Admin, Order Processor | Order details, shipment confirmation, manual payments, refunds, download expiry, content access tokens, and custom order data |
+| `GET /admin/ecommerce/orders/{id}/receipt` | Admin, Order Processor | Printer-friendly order receipt view |
+| `GET /admin/ecommerce/reviews` | Admin, Order Processor | Global product reviews moderation queue (optimized for 10K+ catalogs) — 15 per page |
+| `GET /admin/ecommerce/import` | Admin only | Bulk product catalog import (CSV / Excel up to 10 MB) |
+| `GET /admin/ecommerce/categories` | Admin only | Recursive category tree, images/headers, marketplace mappings, translations — 500 per page |
+| `GET /admin/ecommerce/brands` | Admin only | Brand manager with logos, header images, and assigned products panel |
+| `GET /admin/ecommerce/inventory` | Admin only | 5-tab Inventory Console — Stock Control, CSV Stock/Cost Import, FTP/SFTP Sync, Marketplace Pricing Sync, Bulk Tools & Reset |
+| `GET /admin/inventory-alerts` | Admin only | Reusable out-of-stock alert messages with multilingual AI translations |
+| `GET /admin/ecommerce/shipping` | Admin only | 6-tab Shipping & Taxes Console — global config, states/provinces, countries VAT & bulk toggle, custom flat-rates, handling charges, warehouse locations |
+| `GET /admin/ecommerce/checkout/processors` | Admin only | Payment processors, order minimums, checkout custom fields, mailing list opt-in, and payments ledger |
+| `GET /admin/discounts` | Admin only | Discounts & single-use gift certificates hub — 10 per page |
+| `GET /admin/discounts/create` | Admin only | Create a new discount code, promo rule, BOGO, or gift certificate |
+| `GET /admin/discounts/{id}/edit` | Admin only | Edit an existing discount rule |
+| `GET /admin/discounts/config` | Admin only | Storewide discount stacking and 7 master discount-type toggles |
 
 ---
 
-## CMS Admin
+## CMS Admin (`admin` only, except image upload)
 
-| Route | Description |
-| --- | --- |
-| `GET /admin/cms-pages` | CMS page catalog |
-| `GET /admin/cms-categories` | CMS page category manager |
-| `GET /admin/cms-tags` | CMS page tag manager |
-| `GET /admin/cms-downloads` | Downloads manager (embedded) |
-| `GET /admin/cms-embeds` | Code and video embed manager |
-| `GET /admin/nav-builder` | Top Navigation Menu Builder |
-| `GET /admin/slideshows` | CMS Slideshow Builder |
-| `GET /admin/modals` | CMS Modals Builder |
-| `GET /admin/testimonials` | Testimonials Manager |
-| `GET /admin/faqs` | FAQs Manager |
-| `GET /admin/cms-forms` | Dynamic Forms Manager (Builder) |
-| `GET /admin/cms-list-menus` | (Re-usable) List Menus Builder |
-| `GET /admin/cms-header-footer` | Header & Footer Builder |
-| `GET /admin/admin/site-labels` | Site-wide Labels Manager |
-| `GET /admin/languages` | Languages Manager |
-
-<Tip>
-  The `POST /admin/cms-pages/upload-image` endpoint is called automatically by TinyMCE when you drag-and-drop or paste an image into the page editor. 
-</Tip>
+| Route | Access | Description |
+| --- | --- | --- |
+| `GET /admin/cms-pages` | Admin only | CMS page & post catalog |
+| `GET /admin/cms-pages/create` | Admin only | Create a new CMS page |
+| `GET /admin/cms-pages/{id}/edit` | Admin only | Edit CMS page — TinyMCE, drawers, AOS animations, media/video, gating, revisions, translations |
+| `POST /admin/cms-pages/upload-image` | Admin, Order Processor | TinyMCE inline image upload handler (CSRF-exempt, max 5 MB) |
+| `GET /admin/cms-categories` | Admin only | CMS page category manager with translations |
+| `GET /admin/cms-tags` | Admin only | CMS page tag manager with translations |
+| `GET /admin/cms-slideshows` | Admin only | CMS slideshows list |
+| `GET /admin/cms-slideshows/{id}/edit` | Admin only | Slideshow & slides editor (desktop/mobile images, alignment, translations) |
+| `GET /admin/cms-list-menus` | Admin only | Reusable list menus index |
+| `GET /admin/cms-list-menus/{id}/edit` | Admin only | List menu items editor, custom CSS, and translations |
+| `GET /admin/cms-downloads` | Admin only | CMS downloads index |
+| `GET /admin/cms-downloads/create` | Admin only | Create a CMS download record |
+| `GET /admin/cms-downloads/{id}/edit` | Admin only | Edit a CMS download record |
+| `GET /admin/cms-embeds` | Admin only | Code & video embeds index |
+| `GET /admin/cms-embeds/create` | Admin only | Create a code or video embed |
+| `GET /admin/cms-embeds/{id}/edit` | Admin only | Edit a code or video embed |
+| `GET /admin/cms-forms` | Admin only | Dynamic forms manager |
+| `GET /admin/cms-forms/create` | Admin only | Create a CMS form |
+| `GET /admin/cms-forms/{id}/edit` | Admin only | Edit form fields, styling, opt-in, and translations |
+| `GET /admin/cms-forms/{formId}/submissions` | Admin only | View and export submissions for a specific form |
+| `GET /admin/nav-builder` | Admin only | Top navigation menus list |
+| `GET /admin/nav-builder/{menu}/edit` | Admin only | Navigation menu items, schemes, visibility, and translations editor |
+| `GET /admin/cms-header-footer` | Admin only | Header & Footer layout builder, CSS theme manager, and static cache controls |
+| `GET /admin/cms-header-footer/preview` | Admin only | Live Header & Footer preview iframe (`?device=desktop\|tablet\|mobile&tab=...`) |
+| `GET /admin/modals` | Admin only | CMS modals index |
+| `GET /admin/modals/create` | Admin only | Create a CMS modal |
+| `GET /admin/modals/{id}/edit` | Admin only | Edit a CMS modal |
+| `GET /admin/testimonials` | Admin only | Testimonials manager with ratings, avatars, and translations |
+| `GET /admin/faqs` | Admin only | FAQs manager with drag-and-drop sort and translations |
+| `GET /admin/site-labels` | Admin only | Site-wide UI label overrides and AI translation manager |
+| `GET /admin/languages` | Admin only | Languages manager and bulk AI translation triggers |
+| `GET /admin/languages/{languageId}/translations` | Admin only | Per-language translation coverage dashboard and per-type/per-record triggers |
+| `GET /admin/languages/queue-monitor` | Admin only | Translation & background queue worker monitor (start/stop worker, retry/flush failed jobs) |
 
 ---
 
 ## Support & Helpdesk Admin
 
-| Route | Description |
-| --- | --- |
-| `GET /admin/tickets` | Ticket queue — all tickets, searchable, paginated 25 per page |
-| `GET /admin/assigned-tickets` | Agent queue — tickets assigned to the current authenticated agent only |
-| `GET /admin/kb` | Knowledge base article manager |
-| `GET /admin/kb/categories` | Knowledge base category editor |
-| `GET /admin/email-templates` | Email templates workspace — edit all transactional email templates |
+| Route | Access | Description |
+| --- | --- | --- |
+| `GET /admin/tickets` | Admin, Ticket Manager | All support tickets queue — searchable, filterable by status |
+| `GET /admin/tickets/{ticket}` | Admin, Ticket Manager | Ticket detail view — reply thread, status, assignment, AI reply assistant (delete is Admin-only) |
+| `GET /admin/assigned-tickets` | Admin, Ticket Manager | Agent queue — tickets assigned to the current authenticated staff user |
+| `GET /admin/kb` | Admin only | Knowledge base article index — 25 per page |
+| `GET /admin/kb/create` | Admin only | Create a knowledge base article (with OpenAI rewrite assistant) |
+| `GET /admin/kb/{article}/edit` | Admin only | Edit a knowledge base article and its multilingual translations |
+| `GET /admin/kb/categories` | Admin only | Knowledge base category editor with translations |
+| `GET /admin/email-templates` | Admin only | Transactional email templates index |
+| `GET /admin/email-templates/create` | Admin only | Create a transactional email template |
+| `GET /admin/email-templates/{id}/edit` | Admin only | Edit email template content, banners, sender settings, and translations |
 
 ---
 
-## User Management
+## User Management (`admin` only)
 
-| Route | Description |
-| --- | --- |
-| `GET /admin/users` | User list — all registered users, paginated 25 per page |
-| `GET /admin/users/{user}` | Customer profile view — order history, tickets, account details |
-| `GET /admin/users/{user}/edit` | Role and profile editor — change user role, update profile fields |
+| Route | Access | Description |
+| --- | --- | --- |
+| `GET /admin/users` | Admin only | Registered users list — search, role filter, role summary cards — 25 per page |
+| `GET /admin/users/create` | Admin only | Create a new user account |
+| `GET /admin/users/{user}` | Admin only | User profile view — order history, tickets, and account details |
+| `GET /admin/users/{user}/edit` | Admin only | Edit user role, profile fields, preferred discount, or delete user |
 
 ### User Roles Reference
 
-| Role ID | Role |
-| --- | --- |
-| 1 | Customer (standard) |
-| 2 | Wholesale customer |
-| 3 | Support agent |
-| 4 | Staff / editor |
-| 5 | Administrator |
+| Role ID | Role | Middleware Access |
+| --- | --- | --- |
+| `1` | Customer (Retail) | Storefront & Customer Dashboard (`/dashboard`) |
+| `2` | Wholesale Customer | Storefront, wholesale pricing, & Customer Dashboard (`/dashboard`) |
+| `3` | Admin | Full access (`admin`, `order_processor`, `ticket_manager`) |
+| `4` | Order Processor | `order_processor` (Dashboard, Pending Orders, Products, Orders & Receipts, Reviews, Reports) |
+| `5` | Ticket Manager | `ticket_manager` (Tickets, Ticket Detail, Assigned Tickets; redirects from `/dashboard` to `/admin/tickets`) |
 
 ---
 
-## Plugins & Settings
+## Plugins & Settings (`admin` only)
 
-| Route | Description |
-| --- | --- |
-| `GET /admin/settings` | Global settings — appearance, shop display, review system, timezone, branding |
-| `GET /admin/plugins` | Plugin manager — install, activate, deactivate, and configure plugins |
-| `GET /admin/plugins/list-display` | JSON endpoint — returns a list of all currently active display plugins |
+| Route | Access | Description |
+| --- | --- | --- |
+| `GET /admin/settings` | Admin only | Global settings — branding, theme, dark mode, loaders/GA4, reviews, breadcrumbs, shop/checkout toggles, 2FA, timezone |
+| `GET /admin/plugins` | Admin only | Plugin manager — search, filter (`?type=`), configure, translate, and activate/deactivate plugins |
+| `GET /admin/plugins/list-display` | Admin only | JSON endpoint — returns active display plugins for the admin shortcode picker |
 
 <Note>
-  `GET /admin/plugins/list-display` is used internally by the admin UI to populate the plugin shortcode picker. It returns a JSON array of active plugin slugs and display names.
+  `GET /admin/plugins/list-display` is used internally by the admin UI to populate the display plugin drawers in the CMS and Product editors.
 </Note>

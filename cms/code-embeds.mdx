@@ -1,44 +1,42 @@
 ---
 title: "Code & Video Embed Manager for Site Store Pro CMS Pages"
 sidebarTitle: "Code Embeds"
-description: "Store YouTube, Vimeo, and custom HTML in the Site Store Pro embed library. Insert into any CMS page using [code-embed:N] — bypasses TinyMCE iframe stripping."
+description: "Store YouTube, Vimeo, and custom HTML snippets in the Site Store Pro embed library and insert them anywhere with [code-embed:N]."
 ---
 
-## Why Use the Embed Manager?
+## Why use the Embed Manager?
 
-TinyMCE routinely strips `<iframe>` tags and custom `<script>` blocks from content on save — this means pasting a YouTube embed or third-party widget directly into the editor will cause it to disappear.
+Pasting raw `<iframe>` players or third-party `<script>` widgets directly into page content makes them hard to reuse and maintain across multiple pages. The **Code Embed Manager** solves this by:
 
-The **Code Embed Manager** solves this by:
-
-- **Storing embed code in the database** instead of in the editor body.
-- **Inserting it only at render time** via shortcode — the editor never sees or processes the raw HTML.
-- **Single-source updates** — edit the embed record once and every page that embeds it reflects the change immediately, without re-editing each page.
+- **Storing embed code centrally in the database** outside the visual editor.
+- **Injecting the snippet at render time** via `[code-embed:{id}]` so TinyMCE never modifies the embed code.
+- **Enabling single-source updates** — update an embed record once and every page referencing it reflects the change immediately.
 
 ---
 
-## Admin Routes
+## Admin routes
 
 | Action | Path |
 | --- | --- |
-| All Embed Records | `/admin/cms-embeds` |
-| Create New Embed | `/admin/cms-embeds/create` |
-| Edit Embed | `/admin/cms-embeds/{id}/edit` |
+| All embed records | `/admin/cms-embeds` |
+| Create new embed | `/admin/cms-embeds/create` |
+| Edit embed | `/admin/cms-embeds/{id}/edit` |
 
-The list view includes: inline search, type filter, active filter, shortcode preview badge, and type badge for quick identification.
+The index view provides inline search, embed type filtering, active status filtering, type badges, and copyable shortcode badges.
 
 ---
 
-## Embed Types
+## Embed types
 
-| Type Value | Label | Use Case |
+| Type value | Label | Use case |
 | --- | --- | --- |
-| `0` | YouTube | YouTube player embed |
-| `1` | Vimeo | Vimeo player embed |
-| `2` | Other HTML | Any custom HTML, script, or third-party widget |
+| `0` | YouTube | YouTube player `<iframe>` embed |
+| `1` | Vimeo | Vimeo player `<iframe>` embed |
+| `2` | Other HTML | Custom HTML, third-party widgets, maps, calendars, or scripts |
 
 ---
 
-## Shortcode Syntax
+## Shortcode syntax
 
 ```text
 [code-embed:{id}]
@@ -53,60 +51,59 @@ The list view includes: inline search, type filter, active filter, shortcode pre
 [code-embed:7]
 ```
 
-Place shortcodes anywhere in a CMS page body, sidebar, or product description field.
+<Note>
+  The optional `label` attribute is accepted by the shortcode parser for forward compatibility and editor readability, but is currently reserved and ignored during rendering.
+</Note>
+
+Place shortcodes in any CMS page body, sidebar, list menu item, header/footer block, or product description.
 
 ---
 
-## Rendering Behavior
+## Rendering behavior
 
-| Embed Type | Output |
+| Embed type / state | Output behavior |
 | --- | --- |
-| **YouTube** (type 0) | Wrapped in a responsive 16:9 aspect-ratio container; responsive CSS is emitted **once per request** regardless of how many YouTube embeds are on the page |
-| **Vimeo** (type 1) | Same responsive 16:9 wrapper as YouTube |
-| **Other HTML** (type 2) | `code_snippet` is output **verbatim** — no wrapping, no modification |
-| **Inactive record** | Outputs `{/*  [embed-inactive: N]  */}` — never breaks the page layout or throws an error |
+| **YouTube (`0`) & Vimeo (`1`)** | Strips fixed `width` and `height` attributes from the `<iframe>` and wraps it in inline-styled `.cms-embed-video-outer` and `.cms-embed-video-wrapper` containers using `padding-bottom: 56.25%` (16:9 aspect ratio) rather than injecting a `<style>` block |
+| **Other HTML (`2`)** | Outputs `code_snippet` verbatim without wrapping or modification |
+| **Inactive record** | Outputs `<!-- [embed-inactive: N] -->` |
+| **Empty snippet** | Outputs `<!-- [embed-empty: N] -->` |
+| **Render error / exception** | Outputs `<!-- [embed-error: N] -->` |
 
 ---
 
-## Step-by-Step: Adding a New Embed
+## Step-by-step: adding a new embed
 
 <Steps>
   <Step title="Open Code Embeds">
-    Go to **Admin → CMS → Code Embeds** (`/admin/cms-embeds`).
+    Navigate to **Admin → CMS → Code Embeds** (`/admin/cms-embeds`).
   </Step>
-  <Step title="Create New Embed">
-    Click the **New Embed** button.
+  <Step title="Create a new embed">
+    Click **New Embed** to open `/admin/cms-embeds/create`.
   </Step>
-  <Step title="Enter Internal Name">
-    Give the embed a descriptive internal name (e.g. "Homepage Hero Video", "Support Chat Widget").
+  <Step title="Name and classify the embed">
+    Enter an internal name (for example, `Homepage Hero Video`) and choose **YouTube**, **Vimeo**, or **Other HTML**.
   </Step>
-  <Step title="Select Embed Type">
-    Choose **YouTube**, **Vimeo**, or **Other HTML** from the type dropdown.
-  </Step>
-  <Step title="Paste Embed Code">
-    Paste the full embed code (e.g. YouTube `<iframe>` snippet, Vimeo player code, or custom widget script) into the **Code Snippet** textarea.
+  <Step title="Paste the raw snippet">
+    Paste the full `<iframe>` or HTML/script markup into the **Code Snippet** textarea.
 
     <Note>
-      This textarea is **not** connected to TinyMCE — the raw HTML is stored exactly as entered, including iframes and scripts.
+      This textarea does not use TinyMCE — your raw HTML is stored verbatim.
     </Note>
   </Step>
-  <Step title="Save">
-    Click **Save Embed**. A shortcode badge is generated and displayed.
-  </Step>
-  <Step title="Copy and Paste Shortcode">
-    Copy the generated shortcode (e.g. `[code-embed:3]`) and paste it into any CMS page body, sidebar, or product description.
+  <Step title="Save and embed">
+    Click **Save Embed**, copy the generated `[code-embed:N]` shortcode, and paste it into any CMS page, sidebar, list menu, header/footer block, or product description.
   </Step>
 </Steps>
 
 ---
 
-## Common Use Cases
+## Common use cases
 
-| Scenario | Embed Type |
+| Scenario | Embed type |
 | --- | --- |
-| YouTube tutorial video | YouTube (type 0) |
-| Vimeo product showcase | Vimeo (type 1) |
-| Third-party live chat widget | Other HTML (type 2) |
-| Custom HTML block or banner | Other HTML (type 2) |
-| External booking calendar | Other HTML (type 2) |
-| Google Maps embed | Other HTML (type 2) |
+| YouTube tutorial video | YouTube (`0`) |
+| Vimeo product showcase | Vimeo (`1`) |
+| Third-party live chat widget | Other HTML (`2`) |
+| Custom HTML block or banner | Other HTML (`2`) |
+| External booking calendar | Other HTML (`2`) |
+| Google Maps embed | Other HTML (`2`) |

@@ -1,0 +1,108 @@
+---
+title: "CMS Modal Manager"
+sidebarTitle: "Modals"
+description: "Create promotional popups, slide-in drawers, and form modals in Site Store Pro with auto-open timing, cookie suppression, CSS/JS triggers, and multi-language AI translations."
+---
+
+The **CMS Modal Manager** lets you build promotional popups, newsletter sign-up dialogs, announcement overlays, and slide-in panels and embed them on any page with `[plugin:modal id=N]`. Modals support flexible positioning, auto-open delays, cookie-based suppression, CSS selector triggers, JavaScript open/close helpers, and multi-language translations.
+
+## Admin routes
+
+| Action | Path |
+| --- | --- |
+| Modals index | `GET /admin/modals` |
+| Create modal | `GET /admin/modals/create` |
+| Edit modal | `GET /admin/modals/{id}/edit` |
+
+<Warning>
+  Access to the CMS Modal Manager is restricted to **Admin accounts** only.
+</Warning>
+
+---
+
+## Embedding a modal
+
+Insert the modal display plugin shortcode into any CMS page body, sidebar, header/footer block, or product description:
+
+```text
+[plugin:modal id=N]
+```
+
+**Example:**
+
+```text
+[plugin:modal id=3]
+```
+
+Inside the modal content editor, **right-side search drawers** let you quickly locate and insert CMS pages, products, categories, brands, forms, downloads, and shortcodes without leaving the modal editor.
+
+---
+
+## Layout, positioning, and styling
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| **Position** | `center` | Placement on screen: `center`, `left`, `right`, or `bottom` |
+| **Max Width (`max_width`)** | `640px` | Any valid CSS width value (for example, `480px`, `640px`, `90vw`) |
+| **Background Color (`bg_color`)** | Theme default | Background color for the modal surface |
+| **Scoped Custom CSS (`custom_css`)** | Empty | Custom CSS automatically scoped to that modal instance so styles never leak onto the rest of the page |
+
+---
+
+## Behavior toggles
+
+Configure how and when the modal displays and closes:
+
+| Option | Description |
+| --- | --- |
+| `is_active` | Enables or disables rendering of the modal |
+| `auto_open` | Automatically opens the modal when the page loads (subject to cookie suppression) |
+| `open_delay` | Delay in **milliseconds** before `auto_open` triggers |
+| `overlay_dismissible` | Allows visitors to close the modal by clicking outside the dialog on the backdrop |
+| `backdrop_blur` | Applies a frosted blur effect to the background overlay behind the modal |
+| `show_close_button` | Displays a close (`×`) button in the modal corner |
+
+---
+
+## Cookie suppression
+
+Prevent repeat popups from interrupting returning visitors using built-in cookie tracking:
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `cookie_name` | `cms_modal_{id}` | Browser cookie key stored once the modal is dismissed |
+| `cookie_lifetime` | `30` (days) | Number of days to suppress `auto_open` after dismissal. Set to `0` to **disable** cookie suppression |
+
+<Note>
+  The suppression cookie is set automatically when a visitor **closes the modal** or **submits an embedded CMS form** inside the modal.
+</Note>
+
+---
+
+## Triggering modals with CSS selectors and JavaScript
+
+In addition to `auto_open`, you can open any embedded modal on demand:
+
+### CSS trigger selector (`trigger_selector`)
+
+Configure a CSS selector (for example, `.open-promo-modal` or `#newsletter-btn`) in `trigger_selector`. Clicking any matching element on the page opens the modal automatically.
+
+### JavaScript API
+
+Every rendered modal exposes global helper functions keyed by its numeric `{id}`:
+
+```javascript
+// Open modal #3 programmatically
+window.cmsModalOpen_3();
+
+// Close modal #3 programmatically
+window.cmsModalClose_3();
+```
+
+Use these functions inside custom scripts, inline button `onclick` handlers, or theme components when you need programmatic control.
+
+---
+
+## Multi-language translations
+
+When non-default languages are enabled on your store, open the modal's **Translations** tab to localize modal titles and body content manually or with **inline AI translation**.

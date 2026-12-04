@@ -6,7 +6,25 @@ description: "Embed dynamic content in Site Store Pro pages with built-in displa
 
 ## Overview
 
-Display plugins render dynamic HTML blocks inside CMS pages or product descriptions using **shortcodes**. All built-in display plugins are pre-installed and available immediately after running the plugin seeder. Each shortcode follows the format `[plugin:shortcode-name param=value]`.
+Display plugins render dynamic HTML blocks inside CMS pages or product descriptions using **shortcodes**. All **13 built-in display plugins** are registered in `App\Providers\PluginServiceProvider` and seeded via `DatabaseSeeder`. Each shortcode follows the format `[plugin:shortcode-name param=value]`.
+
+### Built-in display plugins catalog
+
+| # | Plugin | Shortcode | Purpose |
+| --- | --- | --- | --- |
+| 1 | **Slideshow** | `[plugin:slideshow-2026]` | Swiper.js hero & banner slideshows |
+| 2 | **Featured Items** | `[plugin:featured-items]` | Featured products in grid, list, or slider layouts |
+| 3 | **Cross-Sell List** | `[plugin:cross-sell-list product_id=X]` | Related cross-sell products for a source product |
+| 4 | **Brands** | `[plugin:brands-2026]` | Brand logo showcase (slider, grid, or list) |
+| 5 | **Top-Level Categories** | `[plugin:categories-2026]` | Top-level store categories (grid, slider, or list) |
+| 6 | **Site News Flash** | `[plugin:newsflash-2026]` | Announcement ticker / top banner strip |
+| 7 | **Testimonials** | `[plugin:testimonials-2026]` | Customer reviews with star ratings |
+| 8 | **Social Media Icons** | `[plugin:social-icons-2026]` | Font Awesome 6 social profile & contact icons |
+| 9 | **Events Calendar** | `[plugin:events-calendar-2026]` | Interactive month, agenda list, or card-grid event calendar |
+| 10 | **FAQ Accordion** | `[plugin:faqs-2026]` | Alpine.js collapsible FAQ accordion |
+| 11 | **Order Status Tracker** | `[plugin:order-tracker-2026]` | Guest & customer order lookup and subscription status/cancellation |
+| 12 | **CMS Modals** | `[plugin:modal id=X]` | Triggerable or auto-opening CMS modal popups |
+| 13 | **Live Search** | `[plugin:live-search-2026]` | Translation-aware multi-content search bar & results page |
 
 ---
 
@@ -117,7 +135,7 @@ Configure cross-sell relationships in **Admin → Products → Edit → Cross-Se
 
 ### Post-Cart Intermediary Page
 
-When a product has cross-sells configured with **Display on Post Cart** enabled, adding that product to the cart redirects to `shop/post-cart/{productId}` before proceeding to the cart.
+When a product has cross-sells configured with **Display on Post Cart** enabled, adding a variant of that product to the cart redirects to `/shop/post-cart/{variantId}` before proceeding to the cart.
 
 ---
 
@@ -436,13 +454,15 @@ Multi-content live search input and full-page results display. Searches across *
 
 ### Live Search API
 
-The plugin fetches results from a built-in JSON endpoint:
+The plugin fetches results from a built-in, translation-aware JSON endpoint (`PluginApiController::liveSearchApi()`):
 
 ```text
 GET /api/live-search-api?q={query}
 ```
 
-Response includes category badges, thumbnails, content snippets, and URLs for each result type.
+- **Minimum query length**: Queries shorter than 2 characters (`strlen(trim($q)) < 2`) immediately return an empty JSON array (`[]`).
+- **Translation-aware**: Runs on the web middleware stack so `SetLocale` binds the visitor's active storefront language (`current.language`) and searches localized content with fallback to the default language.
+- **Result cap**: Responses are capped at **15 results** for fast inline autocomplete rendering, with category badges, thumbnails, content snippets, and URLs for each result type.
 
 ### Pre-Seeded Search Page
 
@@ -579,7 +599,7 @@ The `custom_css` shortcode value completely replaces the admin-level Custom CSS 
 | Item | Path |
 | --- | --- |
 | Plugin PHP classes | `app/Plugins/Display/<PluginName>Plugin.php` |
-| CSS settings defined | `database/seeders/PluginSeeder.php` |
+| Registration & seeding | `app/Providers/PluginServiceProvider.php` & `database/seeders/DatabaseSeeder.php` |
 | CSS minifier | `app/Services/CssMinifierService::minify()` |
 | Settings accessors | `$plugin->getSetting()` / `$plugin->getSettings()` |
 

@@ -1,37 +1,116 @@
 ---
-title: "Login Security, HMAC Hashing, and OAuth Configuration"
+title: "Login Security, 2FA, reCAPTCHA, Database SSL, and OAuth Configuration"
 sidebarTitle: "Security"
-description: "Enable custom HMAC password hashing in Site Store Pro using RIPEMD-256, unique per-user security tokens, and the CUSTOM_LOGIN_SECURITY environment variable."
+description: "Configure email two-factor authentication (2FA), Google reCAPTCHA v3, custom RIPEMD-256 HMAC password hashing, database SSL/TLS encryption, and social OAuth in Site Store Pro."
 ---
 
-Site Store Pro supports an optional custom security layer that replaces Laravel's standard bcrypt/argon password hashing with a **RIPEMD-256 HMAC scheme** keyed on unique per-user tokens. This layer is fully opt-in and activates with a single environment variable.
+Site Store Pro provides layered authentication and transport security controls — including built-in email two-factor authentication (2FA), Google reCAPTCHA v3 bot protection, social OAuth via Laravel Socialite, database SSL/TLS encryption, and an optional RIPEMD-256 HMAC password hashing layer.
 
 ---
 
-## Custom Hashing & Login Security
+## Two-factor authentication (email 2FA)
 
-### Activating Custom Security
+Site Store Pro includes a built-in email verification challenge powered by `TwoFactorAuthService` and the `TwoFactorVerify` Livewire component. Enable it independently for logins and checkouts from **Admin → Settings → Shop Settings** (`/admin/settings`):
 
-Set the `CUSTOM_LOGIN_SECURITY` environment variable to **any non-empty value** in your `.env` file:
+- **`enable_login_2fa`**: Requires users to verify a 6-digit email code when signing in.
+- **`enable_checkout_2fa`**: Requires customers to verify a 6-digit email code before completing checkout.
+
+### How the verification flow works
+
+When triggered, users are redirected to the challenge page at `GET /verify-code?context=login` or `GET /verify-code?context=checkout`:
+
+| Parameter | Behavior |
+| --- | --- |
+| **Code format** | 6-digit numeric code generated via cryptographically secure `random_int(100000, 999999)` |
+| **Expiration** | Valid for **15 minutes** (`CODE_EXPIRY_MINUTES = 15`) |
+| **Resend cooldown** | **45-second** cooldown between code requests (`RESEND_COOLDOWN_SECONDS = 45`) with an idempotency guard that reuses an active code sent within the cooldown window |
+| **Email template** | Delivered using the translatable `two_factor_verification` template via `EmailTemplateService` |
+| **Grace window** | Stores `2fa_previous_code` when a new code is requested while the prior code is still unexpired, validating both current and previous codes with timing-safe `hash_equals()` so slow-arriving emails still succeed |
+| **Post-login cart redirect** | After completing Login 2FA, customer accounts (`role_id` 1 or 2) with items in their cart are redirected directly to `/checkout` |
+
+### Automatic 2FA exemptions
+
+To reduce friction for trusted and returning customers, `TwoFactorAuthService` applies the following automatic exemptions:
+
+- **Social OAuth accounts**: Users authenticated via Google, Facebook, or GitHub (`provider` is set) are **always exempt** from both Login 2FA and Checkout 2FA.
+- **Login 2FA**: Returning users whose `last_login_at` timestamp is within the **last 30 days** are automatically exempt. Passing Login 2FA also satisfies Checkout 2FA for the remainder of that session.
+- **Checkout 2FA**: Customers who have placed an order within the **last 30 days** are automatically exempt. New guest customers with no prior order history must verify when Checkout 2FA is enabled.
+
+---
+
+## Google reCAPTCHA v3
+
+Protect public registration, login, checkout, review, and contact forms against automated abuse using Google reCAPTCHA v3 (`RecaptchaService`).
+
+Add your keys and optional score threshold to `.env`:
 
 ```ini
-CUSTOM_LOGIN_SECURITY=enabled
+RECAPTCHA_SITE_KEY=your-site-key
+RECAPTCHA_SECRET_KEY=your-secret-key
+RECAPTCHA_THRESHOLD=0.5
 ```
 
-The value itself is not significant — any non-null, non-empty string activates the feature. When this variable is absent or empty, Site Store Pro uses **standard Laravel password hashing** (bcrypt by default).
+### Verification behavior
 
-### Per-User Security Tokens
+- **Score and action validation**: Every submission is verified against `https://www.google.com/recaptcha/api/siteverify`, checking that `success` is `true`, the returned `score` meets or exceeds `RECAPTCHA_THRESHOLD` (default `0.5`), and the returned `action` matches the expected form action.
+- **Auto-bypass when unconfigured**: If either `RECAPTCHA_SITE_KEY` or `RECAPTCHA_SECRET_KEY` is blank (such as in local development or CI), verification automatically returns `true`.
+- **Fail-open on network errors**: If Google's verification API is unreachable or throws a network exception, the error is logged and verification fails open so a Google outage does not lock legitimate shoppers out of your store.
 
-When `CUSTOM_LOGIN_SECURITY` is active, every new user registration automatically generates two unique random strings stored on the user record:
+---
+
+## Database SSL/TLS encryption
+
+When connecting to managed databases such as **Amazon RDS**, **Aurora**, **DigitalOcean Managed MySQL**, or **Azure Database for MySQL**, enable encrypted TLS connections in `.env`. Both the `mysql` and `mariadb` connections in `config/database.php` read these variables automatically:
+
+```ini
+# Path to CA certificate bundle (e.g., Amazon RDS global-bundle.pem)
+DB_SSL_CA=/etc/ssl/certs/rds-combined-ca-bundle.pem
+# Alias supported: MYSQL_ATTR_SSL_CA
+
+# Optional client certificate, private key, and cipher list
+DB_SSL_CERT=
+DB_SSL_KEY=
+DB_SSL_CIPHER=
+
+# Verify the database server certificate (true/false)
+DB_SSL_VERIFY=true
+# Aliases supported: DB_SSL_VERIFY_SERVER_CERT, MYSQL_ATTR_SSL_VERIFY_SERVER_CERT
+```
+
+<Tip>
+  After updating database SSL variables in `.env`, run `php artisan config:clear` so the updated PDO options take effect.
+</Tip>
+
+---
+
+## Custom hashing & login security
+
+Site Store Pro supports an optional custom password hashing layer that replaces Laravel's standard bcrypt/argon hashing with a **RIPEMD-256 HMAC scheme** keyed on unique per-user tokens.
+
+### Activating custom security
+
+Add the flag to your `.env` file with any non-empty value:
+
+```ini
+custom_login_security=enabled
+```
+
+<Warning>
+  **Case-sensitivity notice for Linux servers:** `User.php` and `AppServiceProvider.php` read `env('custom_login_security')` in **lowercase**. While `.env.example` lists `CUSTOM_LOGIN_SECURITY=`, on case-sensitive Linux environments you should set `custom_login_security=enabled` (lowercase) in `.env` so the flag is reliably detected until aligned.
+</Warning>
+
+When this variable is absent or empty, Site Store Pro uses **standard Laravel password hashing** (bcrypt by default).
+
+### Per-user security tokens
+
+When custom login security is active, every new user registration generates two unique random strings stored on the user record:
 
 | Field | Purpose |
 | --- | --- |
 | `user_token_1` | Used as the HMAC key for password hashing |
 | `user_token_2` | Reserved for additional security operations |
 
-These tokens are generated at registration time and are unique to each user.
-
-### RIPEMD-256 HMAC Password Hashing
+### RIPEMD-256 HMAC password hashing
 
 Passwords are stored as an HMAC hash computed using the RIPEMD-256 algorithm, keyed with the user's unique `user_token_1`:
 
@@ -39,62 +118,42 @@ Passwords are stored as an HMAC hash computed using the RIPEMD-256 algorithm, ke
 $password = hash_hmac('ripemd256', $password, $user_token_1);
 ```
 
-The resulting hash is what gets stored in the `users` table — not a bcrypt or argon hash.
-
 <Warning>
-  Once `CUSTOM_LOGIN_SECURITY` is enabled and users have registered, do **not** disable this flag without a password migration strategy. Existing users' stored hashes are RIPEMD-256 HMAC values and will not validate against standard Laravel hashing.
+  Once custom login security is enabled and users have registered, do **not** disable this flag without a password migration strategy. Existing users' stored hashes are RIPEMD-256 HMAC values and will not validate against standard Laravel bcrypt hashing.
 </Warning>
 
-### Seamless Authentication Fallback
+### Seamless authentication fallback
 
-The custom hashing layer is designed for **transparent integration**:
-
-- Login and credential confirmation requests automatically detect the active hashing mode
-- Standard Laravel auth guards continue to function normally
-- OAuth adapters (Google, Facebook, GitHub) are not affected
-- No changes to login views or form submissions are required
-
-When a user authenticates, the system retrieves their `user_token_1`, recomputes the HMAC hash of the submitted password, and compares it to the stored value — all within the normal authentication pipeline.
+- Login and credential confirmation requests automatically detect the active hashing mode.
+- Standard Laravel auth guards continue to function normally.
+- Social OAuth logins (Google, Facebook, GitHub) are not affected.
+- No changes to login views or form submissions are required.
 
 ---
 
-## Social OAuth Authentication
+## Social OAuth authentication
 
-Site Store Pro supports social login through **Laravel Socialite** for the following providers:
+Site Store Pro supports social login through **Laravel Socialite** (`GET /auth/{provider}/redirect` and `GET /auth/{provider}/callback`) for three providers:
 
 <CardGroup cols={3}>
   <Card title="Google" icon="google">
-    Sign in with Google OAuth 2.0
+    Sign in with Google OAuth 2.0 via `/auth/google/redirect`
   </Card>
 
   <Card title="Facebook" icon="facebook">
-    Sign in with Facebook Login
+    Sign in with Facebook Login via `/auth/facebook/redirect`
   </Card>
 
   <Card title="GitHub" icon="github">
-    Sign in with GitHub OAuth
+    Sign in with GitHub OAuth (`user:email` scope) via `/auth/github/redirect`
   </Card>
 </CardGroup>
 
-# Social Login Setup
+### Provider credentials
 
-Supports:
+Generate your OAuth client credentials through the Google Developer Console, Meta Developer Console, or GitHub Developer Settings, then add them to `.env`:
 
-- Google
-- Facebook
-- GitHub (Note: If using a GitHub App, the app **must** have **"Email addresses"** selected under *Permissions > Account permissions* in your App settings under *Settings > Developer settings > GitHub Apps > [App Name] > Permissions & Events*)
-
-
-Generate your domain's social login app credentials through:
-
-- Google Developer Console
-- Meta Developer Console
-- GitHub Developer Settings (OAuth Apps / GitHub Apps)
-
-
-Add:
-
-```env
+```ini
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
@@ -105,24 +164,32 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 ```
 
+<Note>
+  Site Store Pro requests the GitHub `user:email` scope automatically. If you register a **GitHub App** instead of a classic OAuth App, you must also enable **Email addresses** under **Settings → Developer settings → GitHub Apps → \[App Name\] → Permissions & Events → Account permissions**.
+</Note>
 
-Callback URLs:
+### Callback URLs
 
-```
+Register the following redirect/callback URLs with each provider:
+
+```text
 {APP_URL}/auth/google/callback
-
 {APP_URL}/auth/facebook/callback
-
 {APP_URL}/auth/github/callback
 ```
 
-### Missing Email Address Fallback
-If a social provider does not provide the user's email address, the user is temporarily redirected to `/auth/collect-email` to supply a valid, unique email address.
-- Direct social registration (where email is provided) automatically sets `email_verified_at` to `now()`.
-- Social registration where the email is collected manually keeps `email_verified_at` as `null` so they must verify their email.
+### Post-authentication behavior
 
----
+When a user completes social authentication:
 
-<Tip>
-  To configure social OAuth providers, add the relevant credentials to your `.env` file 
-</Tip>
+- `last_login_at` is updated on the user account.
+- Any items in the visitor's guest cart are merged into their authenticated cart.
+- Customer and Wholesale accounts (`role_id` `1` or `2`) with items in their cart are redirected directly to `/checkout`.
+- Social accounts are automatically exempt from email 2FA challenges.
+
+### Missing email address fallback
+
+If a social provider does not return an email address, the user is redirected to **`/collect-email`** (`auth.collect-email`) to supply a valid, unique email address:
+
+- Direct social registration (where the provider supplies the email) automatically sets `email_verified_at` to `now()`.
+- Manual email collection keeps `email_verified_at` as `null` until the user verifies their address via email.

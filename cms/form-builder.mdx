@@ -1,97 +1,119 @@
 ---
 title: "CMS Form Builder: Embeddable Forms with Email Notifications"
 sidebarTitle: "Form Builder"
-description: "Create embeddable forms in Site Store Pro with field validation, email notifications, reCAPTCHA v3, mailing list opt-ins, and CSV export of submissions."
+description: "Create embeddable forms in Site Store Pro with server-side validation, reCAPTCHA v3, mailing list opt-ins, multi-language translations, and CSV submission export."
 ---
 
-The Site Store Pro Form Builder lets you create custom embeddable forms — contact forms, surveys, sign-up sheets — without writing any code. Each form supports flexible field types, server-side validation, reCAPTCHA v3 spam protection, mailing list opt-in, and a submission log with CSV export. Embed any form in a CMS page or product description using the `[cms-form id=N]` shortcode.
+The Site Store Pro Form Builder lets you build custom embeddable forms — contact forms, surveys, and sign-up sheets — without writing code. Each form supports configurable field types, server-side validation with inline Alpine.js error rendering, reCAPTCHA v3 spam protection, mailing list opt-in, multi-language translations, and a searchable submission log with CSV export.
 
-## Creating a Form
+## Admin routes
 
-Navigate to **Admin → CMS → Forms** in the sidebar.
+| Action | Path |
+| --- | --- |
+| Forms index | `/admin/cms-forms` |
+| Create form | `/admin/cms-forms/create` |
+| Edit form | `/admin/cms-forms/{id}/edit` |
+| View form submissions | `/admin/cms-forms/{formId}/submissions` |
 
-### Form Settings
+From the forms index, you can also use **Form Duplication** to clone an existing form along with its fields and settings.
+
+---
+
+## Creating and configuring a form
+
+Navigate to **Admin → CMS → Forms** (`/admin/cms-forms`).
+
+### Form settings
 
 | Field | Description |
 | --- | --- |
-| **Form Name** | Internal label — not shown publicly |
-| **Slug** | Auto-generated from the form name; used in the submission API route |
-| **Submit Button Label** | Text on the submit button (default: `Submit`) |
-| **Active Toggle** | Inactive forms render as an empty HTML comment |
+| **Form Name** | Internal label — not displayed publicly |
+| **Slug** | Auto-generated from the form name; used in the submission endpoint |
+| **Submit Button Label** | Text displayed on the submit button (default: `Submit`) |
+| **Active Toggle** | Inactive forms output an HTML comment instead of rendering |
 
-### After Submission
-
-| Field | Description |
-| --- | --- |
-| **Confirmation Message** | HTML content shown in place of the form immediately after a successful submission |
-| **Redirect URL** | If set, the browser redirects to this URL **2 seconds** after the confirmation message appears |
-
-### Email Notification
+### After submission
 
 | Field | Description |
 | --- | --- |
-| **Send To Email** | Recipient address for new submission notifications |
+| **Confirmation Message** | HTML content shown in place of the form after a successful submission |
+| **Redirect URL** | Optional URL to redirect visitors to **2 seconds** after the confirmation message appears |
+
+### Email notifications
+
+| Field | Description |
+| --- | --- |
+| **Send To Email** | Recipient address for submission notification emails |
 | **Email Subject** | Subject line (defaults to `New form submission: {Form Name}`) |
 
-### Custom CSS
+### Scoped custom CSS
 
-Custom styles scoped to `.cms-form-wrap` for this form only.
+Every rendered form receives a unique wrapper ID (`#cms-form-{id}-{random}`). Styles entered in **Custom CSS** are automatically scoped to `#cms-form-{id}-{random} .cms-form-wrap` so multiple forms on the same page never bleed styles into one another.
 
 ---
 
-## Field Types
+## Field types and ordering
 
-| Type | Renders As |
+| Type | Renders as |
 | --- | --- |
 | **Text Input** | Single-line `<input type="text">` |
 | **Textarea** | Multi-line `<textarea>` |
 | **Dropdown** | `<select>` with configurable options |
 | **Radio Group** | Single-selection radio buttons |
 | **Checkbox** | Single yes/no checkbox |
-| **Checkbox Group** | Multiple-selection checkbox set |
+| **Checkbox Group** | Multi-selection checkbox set |
 
-### Per-Field Options
+Use the **Move Up** and **Move Down** controls on each field to reorder fields in the form builder.
 
-Every field supports the following configuration:
+### Per-field options
 
 | Option | Description |
 | --- | --- |
 | **Label** | Required — displayed above the input |
-| **Instructions** | Optional helper text shown below the label |
+| **Instructions** | Optional helper text displayed below the label |
 | **HTML Above** | TinyMCE HTML block rendered directly above the field |
-| **Required Toggle** | Makes the field mandatory |
+| **Required Toggle** | Marks the field mandatory |
 | **Validation Rule** | `Not Empty`, `Valid Email`, or `Numeric Only` |
-| **Custom Error Message** | Overrides the default validation error text |
+| **Custom Error Message** | Overrides the default validation error message |
 
 ---
 
-## Embedding a Form
+## Multi-language form and field translations
+
+When non-default languages are active, open the **Translations** tab in the form editor to translate:
+
+- Form-level strings (submit button label and confirmation message)
+- Individual field labels, instructions, HTML above, custom error messages, and dropdown/radio/checkbox options
+
+You can enter translations manually or use **inline AI translation** directly inside the Translations tab.
+
+---
+
+## Embedding a form
 
 ```text
 [cms-form id=5]
 ```
 
 <Note>
-  The `[cms-form]` shortcode is resolved before all other shortcode types. This ensures forms render correctly even when nested inside list menus or other shortcode-containing blocks.
+  The `[cms-form]` shortcode is resolved before other shortcode types so forms render reliably even when nested inside list menus or header/footer blocks.
 </Note>
 
-Invalid or inactive form IDs render as an empty HTML comment — no error is shown to visitors.
+### Diagnostic HTML comments
 
----
+When a form shortcode cannot be rendered, Site Store Pro emits a non-breaking HTML comment instead of throwing a page error:
 
-## Frontend Behavior
-
-| Behavior | Detail |
+| Condition | Rendered HTML comment |
 | --- | --- |
-| **Client-side validation** | Alpine.js — instant inline error feedback, no page reload |
-| **Server-side validation** | PHP fallback validation for all rules |
-| **Success state** | Form is replaced with the Confirmation Message |
-| **Redirect** | Browser redirects 2 seconds after confirmation (if Redirect URL is set) |
-| **Submission method** | `fetch()` POST — no full page reload |
+| Missing `id` parameter | `<!-- [cms-form: missing id param] -->` |
+| Form not found or inactive | `<!-- [cms-form-inactive: N] -->` |
+| Unexpected rendering error | `<!-- [cms-form-error: N] -->` |
 
 ---
 
-## Public API Route
+## Frontend validation and public submission API
+
+Forms render as `<form novalidate>` and submit asynchronously via `fetch()` without reloading the page. Validation runs **server-side**, and any `422` JSON field errors returned by the backend are displayed inline beneath each field by **Alpine.js**.
 
 ```text
 POST /forms/{slug}/submit
@@ -106,7 +128,8 @@ The `{slug}` parameter accepts either the form's text slug or its numeric ID.
   "values": {
     "{field_id}": "value",
     "{field_id}": "value"
-  }
+  },
+  "recaptcha_token": "optional_v3_token"
 }
 ```
 
@@ -114,89 +137,70 @@ The `{slug}` parameter accepts either the form's text slug or its numeric ID.
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| `200` | `{ "success": true }` | Form submitted successfully |
-| `422` | `{ "errors": { "{field_id}": "message" } }` | Validation failure |
+| `200` | `{ "success": true }` | Submission saved and notifications triggered |
+| `422` | `{ "errors": { "{field_id}": "message" } }` | Server-side validation failed; Alpine.js renders errors inline |
+
+Each saved submission records the submitted field values along with `ip_address`, `user_agent`, and `submitted_at`.
 
 ---
 
-## Viewing Submissions
+## Viewing and exporting submissions
 
-Access submissions in two ways:
+Access submissions from `/admin/cms-forms/{formId}/submissions`, by clicking the **submissions count badge** on `/admin/cms-forms`, or by clicking **View Submissions** inside the form editor.
 
-- Click the **submissions count badge** on the Forms index page.
-- Open the form editor and click **View Submissions**.
-
-### Submission Record
-
-Each submission displays as a collapsible card containing:
-
-| Data | Detail |
-| --- | --- |
-| Timestamp | Date and time of submission |
-| IP Address | Visitor's IP address |
-| Field Preview | First 3 field values shown in the collapsed header |
-| Full Values | All field responses visible when expanded |
-
-### Actions
-
-| Action | Description |
-| --- | --- |
-| **Delete** | Permanently removes the submission record |
-| **Export CSV** | Downloads all submissions as a CSV file |
-
-### Search
-
-Search submissions by **IP address** or by any **stored JSON field value**.
+- **Collapsible cards:** Display `submitted_at`, `ip_address`, `user_agent`, a preview of the first 3 field values when collapsed, and full responses when expanded.
+- **Search:** Filter submissions by IP address or any stored JSON field value.
+- **Actions:** Permanently **Delete** individual submissions or **Export CSV** for all submissions on the form.
 
 ---
 
 ## reCAPTCHA v3
 
-reCAPTCHA v3 is automatically enabled when the following variables are present in `.env`:
+reCAPTCHA v3 is enabled automatically when the following environment variables are configured in `.env`:
 
 ```env
 RECAPTCHA_SITE_KEY=your_site_key
-RECAPTCHA_SECRET=your_secret_key
+RECAPTCHA_SECRET_KEY=your_secret_key
 RECAPTCHA_THRESHOLD=0.5   # optional — default is 0.5
 ```
 
-<Info>
-  When `RECAPTCHA_SITE_KEY` and `RECAPTCHA_SECRET` are absent (e.g. local development), `RecaptchaService::verify()` returns `true` automatically. Forms work without any reCAPTCHA configuration in development environments.
-</Info>
+- Submissions validate the reCAPTCHA v3 action `'cms_form'` against `RECAPTCHA_THRESHOLD`.
+- If Google's verification API encounters a network error, verification **fails open** so legitimate visitors are not blocked during third-party outages.
+- When `RECAPTCHA_SITE_KEY` and `RECAPTCHA_SECRET_KEY` are unset (such as in local development), `RecaptchaService::verify()` returns `true` automatically.
 
 ---
 
-## Mailing List Auto Opt-in
+## Mailing list auto opt-in
 
-Configure per-form mailing list subscription in **Admin → Forms → Edit Form → Mailing List Opt-in** card.
+Configure mailing list integration in the **Mailing List Opt-in** card while editing a form, including an optional `optin_list_id` to target a specific list or audience.
 
-### Supported Providers
+### Supported providers
 
-| Provider | Required Environment Variable(s) |
+| Provider | Required environment variable(s) |
 | --- | --- |
-| Mailchimp | `MAILCHIMP_API_KEY`, `MAILCHIMP_SERVER_PREFIX` |
-| Constant Contact | `CONSTANT_CONTACT_API_KEY` |
-| Klaviyo | `KLAVIYO_API_KEY` |
+| **Mailchimp** | `MAILCHIMP_API_KEY`, `MAILCHIMP_SERVER_PREFIX` |
+| **Constant Contact** | `CONSTANT_CONTACT_API_KEY` |
+| **Klaviyo** | `KLAVIYO_API_KEY` |
 
-### Field Roles
+### Field roles and name splitting
 
-Assign a role to each form field to map it to the subscription payload:
+Map form fields to subscriber properties using field roles:
 
 | Role | Purpose |
 | --- | --- |
 | **Subscriber Email** | Maps to the provider's email field |
-| **Subscriber Name** | Maps to the provider's name field |
-| **None** (default) | Field data not passed to mailing list |
+| **Subscriber Name** | Automatically splits the submitted full name into **first name** and **last name** for Mailchimp, Constant Contact, and Klaviyo |
+| **None** (default) | Excluded from the mailing list payload |
 
 <Note>
-  Opt-in failures are caught silently and logged to `storage/logs/laravel.log`. A mailing list error will never interrupt or block form submission.
+  Opt-in errors are caught silently and written to `storage/logs/laravel.log` so a third-party mailing list failure never blocks form submission.
 </Note>
 
 ---
 
-## Pre-seeded Forms
+## Pre-seeded forms
 
-Two forms are included in every Site Store Pro installation:
+Two starter forms are seeded with every installation:
 
 | Shortcode | Form |
 | --- | --- |
@@ -205,25 +209,25 @@ Two forms are included in every Site Store Pro installation:
 
 ---
 
-## Custom CSS Hook Classes
+## Custom CSS hook classes
 
-Use these classes to target form elements with custom CSS in the form's **Custom CSS** field or your global stylesheet:
+Target form markup inside the **Custom CSS** field (automatically scoped under `#cms-form-{id}-{random} .cms-form-wrap`):
 
 ```text
-.cms-form-wrap          — outermost form wrapper
-.cms-embed-form         — inner form element
-.cms-form-field         — individual field wrapper
-.cms-field-html-above   — HTML Above block
-.cms-field-label        — field label
-.cms-field-instructions — helper text
-.cms-field-input        — text input
-.cms-field-textarea     — textarea
-.cms-field-select       — dropdown select
-.cms-field-radio-group  — radio group wrapper
-.cms-field-radio-label  — individual radio label
-.cms-field-checkbox-label      — single checkbox label
-.cms-field-checkbox-group      — checkbox group wrapper
-.cms-field-error        — validation error message
-.cms-form-submit        — submit button
-.cms-form-confirmation  — post-submission confirmation block
+.cms-form-wrap             — outermost form wrapper
+.cms-embed-form            — inner <form> element
+.cms-form-field            — individual field wrapper
+.cms-field-html-above      — HTML Above block
+.cms-field-label           — field label
+.cms-field-instructions    — helper text
+.cms-field-input           — text input
+.cms-field-textarea        — textarea
+.cms-field-select          — dropdown select
+.cms-field-radio-group     — radio group wrapper
+.cms-field-radio-label     — individual radio label
+.cms-field-checkbox-label  — single checkbox label
+.cms-field-checkbox-group  — checkbox group wrapper
+.cms-field-error           — inline validation error message
+.cms-form-submit           — submit button
+.cms-form-confirmation     — post-submission confirmation block
 ```

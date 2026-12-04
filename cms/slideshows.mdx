@@ -1,0 +1,96 @@
+---
+title: "CMS Slideshows Manager"
+sidebarTitle: "Slideshows"
+description: "Create and manage responsive multi-slide hero banners in Site Store Pro with desktop and mobile image swapping, S3/CDN storage, 9-point overlay alignment, and multi-language slide translations."
+---
+
+The **CMS Slideshows Manager** lets you manage multiple independent hero banners and carousels with responsive desktop/mobile image swapping, drag-and-drop slide ordering, flexible cloud storage, 9-point text overlay alignment, and multi-language translations.
+
+## Admin routes
+
+| Action | Path |
+| --- | --- |
+| Slideshows index | `GET /admin/cms-slideshows` |
+| Edit slideshow & slides | `GET /admin/cms-slideshows/{id}/edit` |
+
+<Warning>
+  Access to the CMS Slideshows Manager is restricted to **Admin accounts** only.
+</Warning>
+
+---
+
+## Embedding a slideshow
+
+### Display plugin shortcode
+
+Embed any slideshow inside a CMS page, sidebar, header/footer block, or product description using `[plugin:slideshow-2026]`:
+
+```text
+[plugin:slideshow-2026 id=N nav=on|off paging=on|off autoplay=on|off speed=5000 effect=fade]
+```
+
+| Parameter | Values / default | Description |
+| --- | --- | --- |
+| `id` | Numeric slideshow ID | Target slideshow to render |
+| `nav` | `on` \| `off` | Shows or hides previous/next navigation arrows |
+| `paging` | `on` \| `off` | Shows or hides pagination dots/indicators |
+| `autoplay` | `on` \| `off` | Enables or disables automatic slide advancement |
+| `speed` | Milliseconds (e.g. `5000`) | Interval between slide transitions when `autoplay=on` |
+| `effect` | e.g. `fade` | Slide transition effect |
+
+**Example:**
+
+```text
+[plugin:slideshow-2026 id=1 nav=on paging=on autoplay=on speed=5000 effect=fade]
+```
+
+### CMS page header integration (`include_slideshow`)
+
+You can also place a slideshow shortcode directly into the **Slideshow Plugin Shortcode** (`include_slideshow`) field under **Header & Background Images | Video Settings** on any CMS page to render the banner above the page header.
+
+---
+
+## Managing slideshows and slide order
+
+- **Multi-slideshow management:** Create as many slideshows as you need for your homepage, landing pages, or seasonal campaigns.
+- **SortableJS drag-and-drop reordering:** Reorder slides inside `/admin/cms-slideshows/{id}/edit` by dragging slide cards into place.
+
+---
+
+## Responsive images and storage backends
+
+Each slide supports dedicated image assets for desktop, mobile, and thumbnail previews:
+
+| Asset | Requirement & max size | Recommended dimensions / behavior |
+| --- | --- | --- |
+| **Desktop image** | Optional if external CDN URL provided; max **10 MB** | Recommended `1920×725` |
+| **Mobile image** | **Required**; max **5 MB** | Recommended `600×500`; automatically swaps in on viewports `<= 768px` |
+| **Thumbnail image** | Optional; max **5 MB** | Used for preview/pager thumbnails where enabled |
+| **External CDN URL overrides** | Optional per asset | When set, external CDN URLs take priority over uploaded files |
+
+### Per-slide storage backends
+
+Each slide can independently select its storage backend:
+
+- **Local** — Stored on the local public disk
+- **Env S3** — Uploaded using global `.env` S3 credentials
+- **Custom S3 + CDN prefix** — Per-slide S3 bucket credentials with an optional custom CDN URL prefix
+
+---
+
+## Overlay content, alignment, and custom styling
+
+Add rich text headings, body copy, and call-to-action links directly over each slide image:
+
+- **9-point overlay alignment:** Position overlay content at `top-left`, `top-center`, `top-right`, `middle-left`, `middle-center`, `middle-right`, `bottom-left`, `bottom-center`, or `bottom-right`.
+- **Heading & content CSS:** Apply per-slide custom CSS styles to headings and overlay copy for exact contrast, typography, and spacing over photography.
+
+---
+
+## Multi-language slide translations
+
+When additional storefront languages are active, localize slide headings, body copy, and button/link text using three built-in workflows:
+
+1. **Inline AI translation** — Translate an individual slide immediately inside the editor.
+2. **Queued single-language translation** — Dispatch a background job for one target language.
+3. **Translate All** — Queue background translations across all active languages at once.

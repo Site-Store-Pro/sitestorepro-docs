@@ -25,7 +25,7 @@ PADDLE_WEBHOOK_SECRET=pdl_ntf_xxxxxxxxxxxxxxxx
 # Sandbox (sandbox-vendors.paddle.com)
 PADDLE_SANDBOX_API_KEY=your_sandbox_api_key
 PADDLE_SANDBOX_CLIENT_TOKEN=your_sandbox_client_token
-PADDLE_SANDBOX_WEBHOOK_SECRET==pdl_ntf_xxxxxxxxxxxxxxxx
+PADDLE_SANDBOX_WEBHOOK_SECRET=pdl_ntf_xxxxxxxxxxxxxxxx
 ```
 
 ### Step 3 — Activate in Admin
@@ -96,8 +96,17 @@ Site Store Pro automatically decides whether to use a pre-configured Paddle Pric
   </Step>
   <Step title="Set the webhook secret in .env">
     ```ini
+    # Production
     PADDLE_WEBHOOK_SECRET=pdl_ntf_xxxxxxxxxxxxxxxx
+
+    # Sandbox
+    PADDLE_SANDBOX_WEBHOOK_SECRET=pdl_ntf_xxxxxxxxxxxxxxxx
     ```
+
+    `PaddleWebhookController` selects the signing secret based on the Paddle processor's **Production** toggle in Admin:
+
+    - **Sandbox mode**: Uses `PADDLE_SANDBOX_WEBHOOK_SECRET` (or `services.paddle.sandbox_webhook_secret`), falling back to `PADDLE_WEBHOOK_SECRET` if unset.
+    - **Live mode**: Uses `PADDLE_WEBHOOK_SECRET` (or `services.paddle.webhook_secret`), falling back to `PADDLE_LIVE_WEBHOOK_SECRET` if unset.
   </Step>
   <Step title="Confirm signature verification is working">
     Paddle sends test notifications from the dashboard. Check `storage/logs/laravel.log` for any signature errors.
@@ -109,8 +118,8 @@ Site Store Pro automatically decides whether to use a pre-configured Paddle Pric
 Site Store Pro verifies every incoming Paddle webhook using the following method:
 
 1. Parses the `Paddle-Signature` header in `ts=<timestamp>;h1=<hex>` format
-2. Computes `HMAC-SHA256(key=PADDLE_WEBHOOK_SECRET, data="<ts>:<raw_payload>")`
-3. Compares the computed hash against the `h1` value
+2. Computes `HMAC-SHA256(key=<resolved_webhook_secret>, data="<ts>:<raw_payload>")`
+3. Compares the computed hash against the `h1` value using constant-time comparison (`hash_equals`)
 4. **Rejects events older than 5 minutes** (replay attack protection)
 
 All webhook routes are CSRF-exempt via the `webhooks/*` wildcard in `bootstrap/app.php`.
@@ -119,16 +128,15 @@ All webhook routes are CSRF-exempt via the `webhooks/*` wildcard in `bootstrap/a
 
 | Event | Action |
 | --- | --- |
-| `transaction.completed` | Finds order by `authorization_code`, ensures status ≥ 1 (Open) |
-| `transaction.payment_failed` | Logs failure with error code |
-| `customer.created` | Stores `paddle_customer_id` on matching user |
-| `subscription.created` | Extend for subscription entitlement grants |
-| `subscription.updated` | Extend for plan modifications |
-| `subscription.canceled` | Extend for access revocation |
-| `subscription.payment_failed` | Extend for dunning logic |
+| `transaction.completed` | Finds order by `authorization_code`, ensures status ≥ 1 (Open), and stores `paddle_customer_id` on the user |
+| `transaction.payment_failed` | Logs failure with transaction ID, customer ID, and error code |
+| `customer.created` | Stores `paddle_customer_id` on the matching user by email |
+| `subscription.created` | Actively syncs `order_details`: marks `active_subscription = 1`, `subscription_status = 'active'` when status is `active`, or cancels and revokes access on `canceled`, `past_due`, or `paused` |
+| `subscription.updated` | Actively syncs `order_details`: sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday when status is `canceled`, `past_due`, or `paused`; sets active when status is `active` |
+| `subscription.canceled` | Cancels matching `order_details` (`active_subscription = 0`, `subscription_status = 'cancelled'`) and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday |
 
 <Info>
-  Subscription lifecycle events (`subscription.*`) are currently **logged**. To act on these events — for example, granting or revoking subscription access — use the [Extension Override](#extension-override) pattern to add your business logic.
+  Subscription lifecycle events (`subscription.created`, `subscription.updated`, and `subscription.canceled`) actively update `order_details` and expire digital download and gated content access automatically. Any other Paddle event type is logged as unhandled. To customize Paddle driver behavior, use the [Extension Override](#extension-override) pattern.
 </Info>
 
 ---

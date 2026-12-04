@@ -1,0 +1,91 @@
+---
+title: "Site Labels & UI Text Overrides"
+sidebarTitle: "Site Labels"
+description: "Override any storefront UI string in Site Store Pro without editing Blade templates, translate labels with inline or bulk AI tools, and reference labels in Blade via @label() and siteLabel()."
+---
+
+The **Site Labels Manager** lets you customize every storefront button, heading, validation notice, cart prompt, and navigation label directly from the database — without modifying Blade templates. Every override is cached per language by `SiteLabelService` for fast runtime lookups.
+
+## Admin route
+
+```text
+GET /admin/site-labels
+```
+
+<Warning>
+  Access to the Site Labels Manager is restricted to **Admin accounts** only.
+</Warning>
+
+---
+
+## How Site Labels are organized
+
+Labels are grouped into sections modeled by `SiteLabelSection` (such as checkout, cart, account, navigation, and shop). In the section list, each section displays:
+
+- A **total labels badge** showing how many UI keys belong to that section.
+- A **custom overrides badge** showing how many keys currently have custom text overriding the seeded default.
+
+### Filtering and search controls
+
+| Control | Behavior |
+| --- | --- |
+| **Section selector** | Narrow the workspace to a single `SiteLabelSection` or browse across sections |
+| **Live search** | Searches simultaneously across label **key**, **description**, **default value**, **custom value**, **source filename**, and **translations** |
+| **Custom Overrides Only / Translated Only toggle** | Quickly isolate customized strings (on the default language) or translated strings (on non-default languages) |
+| **Language selector** | Switch between the store's default language and any active secondary language |
+
+---
+
+## Editing, caching, and resetting labels
+
+- **Inline editing:** Update any label directly in the table. Saving writes the override and automatically clears the corresponding language cache in `SiteLabelService` so the storefront reflects your change immediately.
+- **Reset Section:** Restore every label in the currently selected section back to its seeded default value in one step.
+
+### Lookup priority (`SiteLabelService::get()`)
+
+When rendering a label on the storefront, `SiteLabelService` resolves text in this exact priority order:
+
+1. Active language translation in `site_label_translations` (for non-default languages)
+2. Default-language custom admin override (`label_custom`)
+3. Default-language seeded value (`label_default`)
+4. Developer-supplied `$fallback` string (if the key does not exist yet, `SiteLabelService` automatically registers it into the database so admins can override it later)
+
+---
+
+## Multilingual AI translation
+
+When a non-default language is selected in the **Language selector**, you can translate storefront UI text with two built-in AI workflows:
+
+- **Single-label inline AI translation (`aiTranslateLabelInline`):** Translates one label immediately so you can verify and adjust phrasing before saving.
+- **Bulk visible-page AI translation (`aiTranslateSectionInline`):** Translates all visible labels on the current page into a **review-before-save buffer**, letting you inspect and refine AI-generated strings before committing them to the database.
+
+<Tip>
+  Use the **Section selector** together with the **Custom Overrides Only / Translated Only** filter and `aiTranslateSectionInline` to localize an entire storefront area (such as Checkout or My Account) in minutes while reviewing every phrase before saving.
+</Tip>
+
+---
+
+## Developer usage
+
+Use either the `@label` Blade directive or the `siteLabel()` global helper anywhere in custom templates, emails, or navigation plugins.
+
+### Blade directive
+
+```blade
+<button type="submit">
+    @label('cart.checkout_button', 'Proceed to Checkout')
+</button>
+```
+
+### PHP helper (`siteLabel()`)
+
+```php
+$heading = siteLabel('account.order_history_title', 'Order History');
+
+// Optionally request a specific language ID
+$localized = siteLabel('account.order_history_title', 'Order History', $languageId);
+```
+
+<Note>
+  Always provide a sensible default fallback string in `@label('section.key', 'Fallback')` and `siteLabel('section.key', 'Fallback')`. If the key has not been seeded yet, `SiteLabelService` auto-registers it under the matching `SiteLabelSection` prefix on first encounter.
+</Note>

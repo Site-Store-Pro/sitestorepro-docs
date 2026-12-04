@@ -1,262 +1,303 @@
 ---
 title: "CMS Pages & Posts: Layouts, Revisions, and Access Gating"
 sidebarTitle: "Pages & Posts"
-description: "Create and manage CMS pages and posts in Site Store Pro with TinyMCE layouts, autosave, revision history, access gating, and the HTML Widget Library."
+description: "Create and manage CMS pages and posts in Site Store Pro with TinyMCE layouts, AOS animations, autosave revisions, access gating, AI content generation, and multi-language translations."
 ---
 
-The Site Store Pro CMS lets you create and manage Pages (type 1) and Posts (type 2) from a single unified workspace. Each page supports multi-column TinyMCE layouts, revision history with autosave, access gating by product purchase or access code, inline image uploads, and a library of pre-built HTML widgets — all configurable without touching any code.
+The Site Store Pro CMS lets you create and manage **Pages** (type 1) and **Posts** (type 2) from a unified workspace. Each page supports multi-column TinyMCE layouts, revision history with autosave, product and access-code gating, per-page background media, AI content generation, and multi-language translations without editing template files.
 
-## Admin Routes
+## Admin routes
 
 | Action | Path |
 | --- | --- |
-| Pages Catalog | `GET /admin/cms-pages` |
-| Create Page | `GET /admin/cms-pages/create` |
-| Edit Page | `GET /admin/cms-pages/{id}/edit` |
-| CMS Categories CRUD | `/admin/cms-categories` |
-| CMS Tags CRUD | `/admin/cms-tags` |
-
----
-
-## Page Types
-
-Both **Pages** (type 1) and **Posts** (type 2) are managed in the same workspace. Use custom sorting (`custom_sorting`) to control the display order within listings.
-
-### Taxonomy
-
-- **Categories:** many-to-many via `cms_pages_categories` join table
-- **Tags:** many-to-many via `cms_pages_tags` join table
-
-Public archive pages are generated automatically:
-
-| Archive Type | Public URL |
-| --- | --- |
-| Category archive | `/category/{slug}` |
-| Tag archive | `/tag/{slug}` |
-
-### Cross-Table Unique Slug Validation
+| Pages catalog | `GET /admin/cms-pages` |
+| Create page | `GET /admin/cms-pages/create` |
+| Edit page | `GET /admin/cms-pages/{id}/edit` |
+| Inline image upload | `POST /admin/cms-pages/upload-image` |
+| CMS categories CRUD | `/admin/cms-categories` |
+| CMS tags CRUD | `/admin/cms-tags` |
 
 <Warning>
-  No CMS Page, CMS Category, or CMS Tag may share the same slug. Slugs are validated across all three tables on save. A conflict error will be shown if you attempt to use a slug already in use anywhere in the CMS.
+  To prevent accidental mass data loss, the CMS pages index enforces **multi-delete safety gating**. There is no bulk multi-delete action — each page must be deleted individually through a single-item delete confirmation prompt.
 </Warning>
 
 ---
 
-## TinyMCE Editor Configuration
+## Page types and taxonomy
 
-### Enabled Plugins
+Both **Pages** (type 1) and **Posts** (type 2) live in the same catalog. Use custom sorting (`custom_sorting`) to control display order within listings.
+
+### Categories and tags
+
+- **Categories:** Stored in `cms_pages_categories` and linked to pages through the `cms_page_category` pivot table. The page editor UI assigns **one category** per page.
+- **Tags:** Stored in `cms_pages_tags` and linked to pages through the `cms_page_tag` pivot table. The page editor UI lets you assign **multiple tags** per page.
+
+Public archive pages are generated automatically:
+
+| Archive type | Public URL |
+| --- | --- |
+| Category archive | `/category/{slug}` |
+| Tag archive | `/tag/{slug}` |
+
+<Note>
+  **Archive security filtering:** Public category (`/category/{slug}`) and tag (`/tag/{slug}`) archive pages automatically hide inactive (draft), expired, and access-gated pages so restricted content never leaks into public listings.
+</Note>
+
+### Slug validation and reserved prefixes
+
+<Warning>
+  No CMS Page, CMS Category, or CMS Tag may share the same slug. Slugs are validated across all three tables on save, and a conflict error appears if the slug is already in use anywhere in the CMS.
+</Warning>
+
+In addition, a **reserved route-prefix slug guard** blocks slugs that collide with core storefront or admin routes. You cannot use slugs starting with any of these prefixes:
+
+`kb/`, `shop/`, `items/`, `cart/`, `checkout/`, `login/`, `register/`, `admin/`, `section/`
+
+---
+
+## Editor tabs and collapsible sidebar
+
+The left-hand navigation sidebar in the page editor can be collapsed to expand the editing canvas to full browser width. The editor organizes settings into up to **7 tabs**:
+
+1. **Page Details** — Title, slug, page type, layout selection, main/sidebar editors, AI content generator, and taxonomy.
+2. **Publishing Info** — Active status, expiration date (`expires_at`), author/date display toggles, search index controls, and page rating toggle.
+3. **Security & Gating** — Product purchase gate, access code gate, and dual-gate behavior.
+4. **Header & Background Images | Video Settings** — Alternate title, header alignment, minimum header height, slideshow shortcode, featured image, per-page background image, and per-page background video.
+5. **Custom CSS & JS** — Page-scoped custom CSS (with live TinyMCE preview) and custom JavaScript.
+6. **Revisions History** — Autosave, manual, and backup snapshots with visual preview and one-click restore.
+7. **Translations** — Appears automatically on **existing pages** whenever one or more non-default languages are active.
+
+---
+
+## TinyMCE editor configuration
+
+### Enabled plugins
 
 ```text
-preview importcss searchreplace autolink autosave save directionality
-visualblocks visualchars fullscreen image link media table charmap
-advlist lists wordcount help quickbars emoticons supercode
+advlist autolink lists link image charmap preview anchor searchreplace
+wordcount visualblocks supercode fullscreen insertdatetime media table
+help emoticons pagebreak directionality
 ```
 
-### Supercode Source Code Editor
+### Live styling, formatting, and preserved markup
 
-The **Supercode** plugin provides a full source-code editing experience:
+- **Prose and theme preview:** The TinyMCE iframe loads `/css/prose.css` along with your active site theme CSS variables, and injects your page's `custom_css` live as you edit.
+- **Automatic `.prose` wrapper:** Editor body content is wrapped with `.prose` typography styling so spacing, headings, and lists match the storefront.
+- **11 custom `style_formats`:** Pre-configured formatting presets are available from the editor **Formats** dropdown for consistent callouts, typography, and layout styling.
+- **Extended valid elements (`extended_valid_elements`):** TinyMCE is configured to preserve `data-aos*` animation attributes as well as `<style>`, `<script>`, `<svg>`, and `<button>` tags without stripping them on save.
+
+### Supercode source code editor
+
+The **Supercode** plugin provides a dedicated source-code view inside TinyMCE:
 
 - **Ace Editor** with Monokai dark theme
 - Syntax highlighting and line numbers
 - HTML tag autocomplete
-- Cursor and selection synchronization with the TinyMCE visual editor
+- Cursor and selection synchronization with the visual editor
 
-### Toolbar Controls
+### AI content generator
 
-| Group | Controls |
-| --- | --- |
-| View | Fullscreen toggle |
-| History | Undo / Redo |
-| Code | Supercode source editor |
-| Formatting | Bold, Italic, Underline, Strikethrough, Heading levels |
-| Typography | Font family, Font size, Line height |
-| Color | Text color, Background color |
-| Alignment | Left, Center, Right, Justify |
-| Indentation | Indent, Outdent |
-| Lists | Bulleted list, Numbered list |
-| Insert | Character map, Emoticons, Preview, Image, Media, Link, Anchor |
-| Direction | RTL, LTR |
-
-### Tailwind CSS Preview
-
-The TinyMCE editor iframe loads **Tailwind CSS 2.x via CDN**. Tailwind utility class snippets render accurately while editing — no separate preview step required.
+From the page editor, you can use the built-in **AI Content Generator** powered by `gpt-5-mini` to draft or expand page content directly inside your workflow before refining it in TinyMCE.
 
 ---
 
-## Layout Options
+## Layout options
 
 | Layout | Description |
 | --- | --- |
 | Single Column | Full-width main content area |
-| Left Sidebar | Main content \+ a separate TinyMCE left column |
-| Right Sidebar | Main content \+ a separate TinyMCE right column |
-| Both Sidebars | Main content \+ left TinyMCE column \+ right TinyMCE column |
+| Left Sidebar | Main content plus an independent TinyMCE left column |
+| Right Sidebar | Main content plus an independent TinyMCE right column |
+| Both Sidebars | Main content plus independent left and right TinyMCE columns |
 
-Each sidebar column has its own independent TinyMCE editor instance and supports all shortcodes.
-
----
-
-## Collapsible Navigation Sidebar
-
-The left-hand CMS tab menu — **Page Details, Publishing Info, Security & Gating, Layout & Media, Custom CSS & JS, Revisions History** — can be collapsed. When collapsed, the content/editor area auto-expands to full browser width, maximizing editing space on smaller screens.
+Each sidebar column has its own TinyMCE instance and supports all CMS shortcodes and Blade directives.
 
 ---
 
-## Revisions & Autosave
+## Editor right-edge drawers
 
-| Feature | Detail |
-| --- | --- |
-| **Autosave Interval** | Background save every **10 minutes** of idle time |
-| **Visual Revisions Preview** | Browse revision history with a rendered preview of each version |
-| **One-Click Restoration** | Restore any previous revision in a single click |
-| **Pre-Restore Backup** | A backup of the current version is automatically created before any restoration, so restores are always reversible |
+Five slide-out drawers are available along the right edge of the page editor:
 
----
+### 1. HTML Widget Library drawer
 
-## Page Access Gating
+Provides **17 pre-built HTML snippets** ready to drag onto the TinyMCE canvas or click to insert at the cursor, including:
 
-Access gating is configured in the **Security & Gating** tab of the page editor.
+- Callout Banner
+- FAQ Accordions
+- Feature, Column, and Card Grids
+- Hero sections
+- Section Header
+- CTA Button
+- Full Width DIV
+- Spacer
+- Quote Box
 
-### Product Purchase Gate
+### 2. Display Plugins drawer
 
-Set a **Required Product ID** to restrict the page to customers who have completed a paid order for any variant of that product.
+Lists all active **display-type plugins** currently installed. Drag any plugin's shortcode token directly into the editor canvas.
 
-- Verification is **session-cached** after the first successful check — no repeated database lookups on subsequent visits.
-- **Admin accounts always bypass** the gate regardless of purchase history.
+### 3. Shortcode Generator drawer
 
-### Access Code Gate
+Live-search across your entire store and filter by **All**, **Pages**, **Prods**, **Cats**, **Brnd**, or **DLs**. Each result supports **drag**, **copy**, and **one-click insert** directly into TinyMCE.
 
-| Field | Description |
-| --- | --- |
-| `requires_code` | Toggle to enable the access code gate |
-| `access_code` | Plaintext code the visitor must enter on the lock screen |
+### 4. Link Generator drawer
 
-Once a visitor enters the correct code, the page remains unlocked for the **entire session**. Multiple code-gated pages can be independently unlocked within a single session.
+Live-search across **Products**, **Brands**, **Categories**, and **CMS Pages**, then copy or insert each result in one of three ready-to-use formats:
 
----
-
-## Publishing & Visibility
-
-| Setting | Description |
-| --- | --- |
-| **Draft / Active** | Draft pages return `404` to public visitors; admins can still preview draft pages |
-| **Show/Hide Title** | Toggle page title display on the public frontend |
-| **Show/Hide Author Info** | Toggle author name display |
-| **Show/Hide Date** | Toggle publish date display |
-| **Custom Author Text** | Overrides the author display name |
-| **Featured Image** | Supports local upload, global S3 bucket, or custom S3 bucket / CDN URL |
-| **Page Duplication** | One-click clone creates a copy with a unique slug suffix |
-
----
-
-## Header & Title Customizations (Layout & Media Tab)
-
-| Option | Description |
-| --- | --- |
-| **Alternate Page Title** | Overrides the main page title on the public frontend only (admin still sees the original) |
-| **Page Title Alignment** | Flexbox alignment control — top-left, middle-center, bottom-right, etc. |
-| **Custom Page Title CSS** | A CSS block injected into the public page `<head>` for this page only |
-| **Slideshow Plugin Shortcode** | Input field above the page header for embedding a display plugin (e.g. `[plugin:slideshow-2026]`) |
-| **Minimum Header Height** | CSS value for the header region — e.g. `320px`, `50vh` |
-
----
-
-## Helpful Rating Widget
-
-An interactive **thumbs up / thumbs down** widget shown at the bottom of the page when `Hide Page Ranking = 0`.
-
-- Votes are **session-locked** — a visitor can only cast one vote per page per session, preventing ballot stuffing.
-- Aggregate rating counts are stored in the database and visible to admins.
-
----
-
-## Editor Toolbars & Drawers (Right Edge)
-
-Three slide-out drawers are accessible from the right edge of the page editor:
-
-### 1. HTML Widget Library Drawer
-
-Pre-built HTML snippets ready to insert into TinyMCE:
-
-| Snippet | Description |
-| --- | --- |
-| Callout Banner | Alert-style info or warning banner |
-| FAQ Accordion | Expandable question/answer accordion |
-| 2-Column Features Grid | Two-column feature comparison layout |
-| CTA Button | Tailwind-styled call-to-action button |
-
-Drag a snippet directly onto the TinyMCE canvas, or click to insert at the current cursor position.
-
-### 2. Display Plugins Drawer
-
-Shows all active **display-type plugins** currently installed. Drag the plugin's shortcode token directly into the editor canvas.
-
-### 3. Link Generator Drawer
-
-Live-search across the entire site for linkable content:
-
-| Search Type | Results |
-| --- | --- |
-| Products | Product name \+ direct URL |
-| Brands | Brand name \+ direct URL |
-| Categories | Category name \+ direct URL |
-| CMS Pages | Page title \+ direct URL |
-
-For each result, copy one of three ready-to-use formats:
-
-| Format | Example Output |
+| Format | Example output |
 | --- | --- |
 | Full URL | `https://yourstore.com/products/blue-widget` |
 | HTML Anchor | `<a href="/products/blue-widget">Blue Widget</a>` |
 | Primary Tailwind CTA Button | Full Tailwind-styled `<a>` button markup |
 
+### 5. Animate drawer (AOS 2.3.4)
+
+Apply scroll animations powered by **AOS 2.3.4** without writing attributes by hand:
+
+- **27 animation effects** across **Fade**, **Flip**, **Slide**, and **Zoom** categories.
+- Configurable **duration**, **delay**, **offset**, **easing**, **once**, **mirror**, and **mobile** controls.
+- On viewports narrower than `768px`, AOS attributes are stripped automatically unless `data-aos-mobile="true"` is set on the element.
+
 ---
 
-## Inline Image Upload
+## Inline image upload
 
 ```text
 POST /admin/cms-pages/upload-image
 ```
 
-Drag-and-drop or paste images directly into the TinyMCE editor. Images are:
+Drag-and-drop or paste images directly into TinyMCE:
 
-1. Uploaded and stored under `/storage/app/public/cms_inline/`
-2. Returned as a site-relative URL and embedded at cursor position automatically
-
----
-
-## Tab Target Refocusing (Admin Failsafe)
-
-If the same CMS page is open in multiple browser tabs, clicking **Edit Page** from the live public-facing site will **focus the existing editor tab** rather than opening a new one and reloading.
-
-<Note>
-  This prevents concurrent editing sessions on the same page that could result in one tab overwriting another's unsaved changes on save.
-</Note>
+- Protected by the `order_processor` middleware and CSRF-exempt for TinyMCE's upload handler.
+- Maximum file size: **5 MB**.
+- Files are stored in `storage/app/public/cms_inline/` and inserted at the cursor position as a site-relative URL.
 
 ---
 
-## Dynamic Homepage
+## Revisions and autosave
 
-The site root (`/`) is database-driven via the CMS Page record with **ID = 1**.
+| Feature | Detail |
+| --- | --- |
+| **Revision cap** | Stores up to the **latest 25 revisions** per page |
+| **Revision types** | Tracked as `manual`, `autosave`, or `backup` |
+| **Deduplicated autosave** | Background autosave runs every **10 minutes** of idle time and skips saving when content has not changed |
+| **Visual preview** | Preview any historical snapshot before restoring |
+| **Pre-restore backup** | Restoring a revision automatically creates a `backup` snapshot of the current state so restores are always reversible |
+
+---
+
+## Page access gating
+
+Configure access restrictions in the **Security & Gating** tab.
 
 <Warning>
-  Deletion of CMS Page ID = 1 is strictly prevented at the application level. Attempting to delete it will return an error. To replace the homepage, edit Page ID = 1 or change its content rather than deleting and recreating.
+  **Admin bypass scope:** Admin accounts **only** bypass the draft (`is_active = false`) check so they can preview unpublished pages. Neither the **Product Purchase Gate** (`required_product_id`) nor the **Access Code Gate** (`requires_code`) has an admin bypass — admins must satisfy the configured gate just like visitors to view gated content.
+</Warning>
+
+### Product purchase gate
+
+Use the **Gating Product live search** to select a `required_product_id` and restrict the page to customers with a paid order for that product.
+
+- Verification is **session-cached** after the first successful check.
+- **Content access token bypass:** Guest buyers can unlock purchased pages via a tokenized link (`GET /content-access/{token}`) without needing a registered account.
+
+### Access code gate
+
+| Field | Description |
+| --- | --- |
+| `requires_code` | Enables the access code lock screen |
+| `access_code` | Code visitors submit to `POST /page-unlock/{id}` |
+
+- Code unlocks are protected by **reCAPTCHA v3** using the `page_unlock` action.
+- Once unlocked, the page stays accessible for the remainder of the visitor's session. Multiple code-gated pages can be unlocked independently.
+
+### Dual-gate OR logic
+
+When **both** a product purchase gate and an access code gate are configured on the same page, Site Store Pro evaluates them with **OR logic** — a visitor gains access if they have purchased the required product **or** if they enter the valid access code.
+
+---
+
+## Publishing, expiration, and search index
+
+| Setting | Description |
+| --- | --- |
+| **Draft / Active (`is_active`)** | Draft pages return `404` to public visitors; admins can preview draft pages |
+| **Page expiration (`expires_at`)** | After the configured date and time, the page returns `404` publicly and is automatically excluded from category and tag archives |
+| **Show/Hide Title, Author, Date** | Toggle display of page title, author line, and publish date |
+| **Custom Author Text** | Overrides the displayed author name |
+| **Page Duplication** | One-click clone creates a copy with a unique slug suffix |
+
+### Page search index and exclusion
+
+Control how each page participates in storefront site search:
+
+- **Exclude from Search (`exclude_from_search`):** Removes the page from public search results.
+- **Search Index Keywords (`cms_search_index`):** Stores extracted search keywords for fast lookups.
+- **Lock Search Index (`cms_search_index_locked`):** Prevents automated rebuilds from overwriting manually curated keywords.
+- **Rebuild Index Keywords:** Regenerates `cms_search_index` on demand from the page's current content.
+
+---
+
+## Header, background image, and background video
+
+Configure page-level media in the **Header & Background Images | Video Settings** tab:
+
+| Option | Description |
+| --- | --- |
+| **Alternate Page Title** | Overrides the public frontend heading while keeping the original admin title |
+| **Page Title Alignment** | Flexbox alignment control (top-left, middle-center, bottom-right, etc.) |
+| **Custom Page Title CSS** | Page-specific title styling injected into `<head>` |
+| **Slideshow Plugin Shortcode** | Embeds a slideshow plugin above the page header (for example, `[plugin:slideshow-2026 id=1]`) |
+| **Minimum Header Height** | CSS height value such as `320px` or `50vh` |
+| **Featured Image** | Supports Local storage, Env S3, Custom S3, or direct CDN URL |
+| **Per-Page Background Image** | Background image configured per page via upload or URL |
+| **Per-Page Background Video** | Upload `MP4`, `WebM`, `OGG`, or `MOV` (up to **50 MB**) to **Local**, **Env S3**, or **Custom S3 + CDN**, or supply a direct video URL override |
+
+---
+
+## Page rating widget
+
+The thumbs-up / thumbs-down widget updates the page's signed integer `page_ranking` score.
+
+- **Hidden by default** until enabled in **Publishing Info**.
+- Votes are **session-locked** so each visitor can only vote once per page per session.
+
+---
+
+## Multi-language translations
+
+When additional languages are enabled in your store, Site Store Pro supports full translation management across CMS content and taxonomy:
+
+- **Pages:** Open the **Translations** tab (Tab 7) on any existing page to edit translations manually, run **inline AI translation**, or dispatch **queued translation jobs**.
+- **Categories (`/admin/cms-categories`) & Tags (`/admin/cms-tags`):** Manage translated category and tag names/metadata with both inline AI translation and queued jobs.
+
+---
+
+## Tab target refocusing
+
+If you click **Edit Page** from the public storefront while that page is already open in an editor tab, the browser refocuses the existing editor tab instead of opening a duplicate session that could overwrite unsaved work.
+
+---
+
+## Dynamic homepage
+
+The site root (`/`) resolves using the following lookup order:
+
+```php
+CmsPage::where('slug', 'home')->first() ?: CmsPage::find(1);
+```
+
+<Warning>
+  Deletion of CMS Page `id === 1` is strictly blocked at the application level. Edit Page ID 1 (or create/update a page with the `home` slug) rather than attempting to delete the fallback homepage record.
 </Warning>
 
 ---
 
-## CMS Page Shortcode
+## CMS page shortcode
 
-Embed a link to any CMS page using its ID:
-
-```text
-[page:id]
-[page:id label="Custom Text"]
-```
-
-**Examples:**
+Embed a link to any CMS page by ID:
 
 ```text
-Read our full policy here: [page:14]
+[page:14]
 [page:14 label="View Return Policy"]
 ```

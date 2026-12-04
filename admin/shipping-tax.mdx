@@ -1,221 +1,201 @@
 ---
 title: "Shipping Rates, Tax Configuration, and VAT Settings"
 sidebarTitle: "Shipping & Tax"
-description: "Configure shipping and tax in Site Store Pro — flat-rate range syntax, real-time carrier rates, US/CA sales tax, international VAT, and VAT-inclusive pricing."
+description: "Configure shipping and tax in Site Store Pro — all 6 console tabs, flat-rate shipping, USPS REST API v3, US/CA sales tax, international VAT, handling charges, and warehouses."
 ---
 
-All shipping, tax, and currency settings for your store are managed from the Shipping & Taxes Console at `/admin/ecommerce/shipping`. From here you can define flat-rate tiers using range syntax, configure real-time carrier integrations, set US state and Canadian provincial tax rates, manage international VAT, and control how tax is applied per product variant. Non-US/CA merchants can also activate VAT-inclusive storefront pricing from the Merchant Location section.
+Manage shipping origins, flat-rate tiers, live carrier plugins, US/CA sales tax, international VAT, handling surcharges, and fulfillment warehouse locations from the **Shipping & Taxes Console** at `/admin/ecommerce/shipping`.
 
-## Shipping & Taxes Console
+## Shipping & Taxes console tabs
 
 ```http
 GET /admin/ecommerce/shipping
 ```
 
-All shipping, tax, currency, and merchant location settings are managed from the **Shipping & Taxes Console**.
+The console is organized into **six query-string tabs**:
+
+| Tab | Query Parameter | Purpose |
+| --- | --- | --- |
+| **Global Configurations** | `?tab=config` | Origin address, checkout comments toggle, merchant country/currency, mock carriers, and installed shipping plugins |
+| **States & Provinces** | `?tab=states` | US state sales tax and Canadian provincial GST/HST rates (paginated at **15 per page**) |
+| **Countries VAT** | `?tab=countries` | International shipping eligibility, VAT rates, and bulk activate/deactivate controls (paginated at **15 per page**) |
+| **Custom Flat-Rates** | `?tab=flatrates` | Admin-managed domestic/international flat-rate options and the **Local Pickup** toggle |
+| **Handling Charges** | `?tab=handling` | Cumulative order-level handling surcharge rules for shippable orders |
+| **Warehouse Locations** | `?tab=warehouses` | Multi-warehouse fulfillment locations and ShipStation warehouse/carrier mappings |
 
 ---
 
-## Shipping Configuration
+## Global configurations (`?tab=config`)
 
-### Flat-Rate Shipping
+Configure core shipping defaults, storefront behavior, and carrier settings:
 
-#### Dynamic Grid Flat-Rate
+- **Origin Zip & Origin Country:** Defines the ship-from postal code and country used by real-time carrier rate calculations.
+- **Allow customer order comments at checkout (`allow_comments`):** Toggles whether customers see the order comments input box during checkout.
+- **Merchant Location & Currency:** Sets your store's Merchant Country (which controls VAT-inclusive pricing mode), 3-letter ISO 4217 Currency Code (`USD`, `GBP`, `EUR`, `CAD`, `AUD`), and Currency Symbol (defaults to `$`).
+- **Mock Real-Time Carriers (UPS, FedEx, USPS):** Built-in fallback/test carrier simulators. Each mock carrier is **automatically suppressed** as soon as the corresponding live shipping plugin is installed and active.
+- **Installed Shipping Plugins Panel:** Displays currently installed live carrier plugins and quick configuration links.
 
-Define price tiers based on **weight**, **subtotal**, or **item count** using range syntax:
+---
+
+## Flat-rate shipping
+
+### Dynamic grid flat-rate
+
+When **custom flat-rates are disabled** and **no real-time carriers are active**, Site Store Pro evaluates dynamic grid flat-rate tiers using range syntax:
 
 ```text
 Min-Max=Price,Other=Default
 ```
 
-**Examples:**
+| Grid Type | Matching Rule | Rate Calculation | Example |
+| --- | --- | --- | --- |
+| **Type 1 — Weight** | Lower-inclusive, upper-exclusive (`min <= val < max`) | Flat rate | `0-5=5.00,5-10=8.00,Other=15.00` |
+| **Type 2 — Subtotal** | Lower-inclusive, upper-exclusive (`min <= val < max`) | Flat rate | `0-50=9.99,50-100=6.99,Other=0.00` |
+| **Type 3 — Item Count** | **Inclusive on both ends (`min <= val <= max`)** | **Multiplied by item count** (`rate × item_count`) | `1-3=4.99,4-6=3.99,Other=2.99` |
 
-| Scenario | Syntax |
+- **`Other`** supplies the fallback rate when the cart value does not match any range.
+- Dynamic grid flat-rates do **not** run when custom flat-rates are enabled or when live real-time carriers return rates.
+
+### Custom flat-rate options (`?tab=flatrates`)
+
+Create and manage custom flat-rate shipping methods stored in `shipping_flat_rates`:
+
+| Field | Description |
 | --- | --- |
-| Weight-based (lbs) | `0-5=5.00,5-10=8.00,Other=15.00` |
-| Subtotal-based (\$) | `0-50=9.99,50-100=6.99,Other=0.00` |
-| Item count | `1-3=4.99,3-6=7.99,Other=12.99` |
+| **Name** | Customer-facing shipping method label (e.g., Standard Ground, Express 2-Day) |
+| **Price** | Fixed shipping fee |
+| **Sort Order** | Display order at checkout |
+| **International Scope** | Checkbox marking whether the option applies to international destinations |
 
-- **Min-Max ranges** define the lower and upper bounds of each tier (lower-inclusive, upper-exclusive).
-- **`Other`** is the fallback price for any value that doesn't match a defined range.
+- Enable domestic custom options via `custom_ship_options_us` and international custom options via `custom_ship_options_int`.
+- **Local Pickup (\$0.00):** Controlled by the auto-saving **`realtime_pickup`** checkbox at the top of the **Custom Flat-Rates** tab. When enabled, customers can select free local pickup alongside other shipping methods.
 
-#### Custom Flat-Rate Options
+### Free shipping via coupon
 
-Pre-defined selectable shipping options for domestic and international destinations:
-
-| Option | Notes |
-| --- | --- |
-| Standard Ground | Default economy option |
-| Express 2-Day | Two business-day delivery |
-| Overnight Air | Next business-day delivery |
-| Local Pickup (Free) | No shipping charge; customer collects in person |
-
-#### Free Shipping via Coupon
-
-When a coupon has `free_shipping = true`, all shipping charges are waived at checkout regardless of the shipping method selected.
+When a customer applies a coupon with `free_shipping = true`, shipping charges are waived at checkout.
 
 ---
 
-### Real-Time Carrier Rates
+## Real-time carrier rates and USPS REST API v3
 
-Real-time rates are provided by carrier plugins. See the [Plugins documentation](/plugins) for setup instructions.
+Install live carrier plugins for **FedEx**, **UPS**, and **USPS** to calculate live rates at checkout. See the [Shipping Plugins documentation](/plugins/shipping-plugins) for setup steps.
 
-| Carrier | Plugin Required |
-| --- | --- |
-| FedEx | FedEx Rate Plugin |
-| UPS | UPS Rate Plugin |
-| USPS | USPS Rate Plugin |
+- Live carrier quotes merge with active flat-rate options and sort **low-to-high**.
+- **Graceful degradation:** If a carrier API times out or is unreachable, that carrier is silently skipped so checkout is never blocked.
 
-**Merging behavior:** Live carrier rates are merged with any configured flat-rate options and presented to the customer sorted **low-to-high**.
+### USPS REST API v3 (2026) updates
 
-<Info>
-  **Graceful degradation:** If a carrier API is unreachable at checkout time, that carrier's rates are silently skipped. Checkout is never blocked — remaining flat-rate and other carrier options continue to display normally.
-</Info>
+<Warning>
+  The legacy USPS XML Web Tools API reached its sunset date on **`2026-01-15`**. Always use the USPS REST API v3 integration with OAuth 2.0 credentials.
+</Warning>
 
----
-
-## Tax Configuration
-
-### US Sales Tax & Canadian Provincial VAT
-
-- Configure **state-by-state sales tax rates** for all US states.
-- Configure **provincial VAT** for all Canadian provinces.
-
-Rates are applied based on the shipping destination address entered at checkout.
-
-### International Country VAT
-
-Custom VAT rates can be defined per country. Country-level VAT is charged when:
-
-1. The `charge_vat` toggle is active in the Shipping & Taxes Console.
-2. The order's destination country matches a configured VAT rate.
+- **Authentication & endpoint:** Uses **OAuth 2.0 v3** and queries `total-rates/search` for both domestic and international shipments.
+- **Consolidated services:** Deprecated services `USPS_First_Class_Package` and `USPS_Parcel_Select_Lightweight` have been removed and consolidated into `USPS_Ground_Advantage`.
+- **Active services:** Supports **5 domestic** and **3 international** USPS shipping services.
 
 ---
 
-### Merchant-Location-Aware VAT Engine
+## Tax configuration and VAT
 
-When the configured **Merchant Country** is **not** US or Canada, Site Store Pro activates **VAT-inclusive pricing mode**.
+<Note>
+  Sales tax and VAT are calculated **only on shippable orders** (orders containing physical shippable items). Storefronts using automated tax compliance can also connect via the built-in **Avalara** configuration hook.
+</Note>
 
-#### How It Works
+### US sales tax and Canadian provincial VAT (`?tab=states`)
+
+Manage state-by-state US sales tax rates and Canadian provincial GST/HST rates in the **States & Provinces** tab (paginated at **15 per page**). Rates match the customer's shipping destination.
+
+### International countries VAT (`?tab=countries`)
+
+Manage destination countries and VAT rates in the **Countries VAT** tab (paginated at **15 per page**):
+
+- **Country VAT eligibility:** Country-level VAT applies when the destination country record has `is_active = 1` and `charge_vat = 1`.
+- **Bulk Activate / Deactivate:** Click **Activate All** or **Deactivate All** at the top of the tab and confirm in the modal to batch-update `shipping_countries.is_active` across all countries in one action.
+
+### Merchant-location-aware VAT engine
+
+When your configured **Merchant Country** is **not** the United States or Canada (and the merchant country has `is_active = 1` and `charge_vat = 1`), Site Store Pro activates **VAT-inclusive storefront pricing**:
 
 | Customer Location | Price Shown | Calculation |
 | --- | --- | --- |
-| Same country as merchant | VAT-inclusive | `net_price × (1 + rate/100)` |
-| US or Canada (cross-border) | VAT-exclusive | `net_price` only |
+| **Domestic (same country as merchant)** | VAT-inclusive | `net_price × (1 + rate/100)` |
+| **Cross-border (US, Canada, or non-VAT destination)** | VAT-exclusive | `net_price` (VAT stripped at checkout) |
 
-All storefront prices are displayed **including VAT** for domestic visitors. Cross-border US/CA buyers see the net price with VAT stripped at checkout.
+**UK merchant example (20% VAT):**
 
-**UK merchant example:**
-
-|  | Value |
-| --- | --- |
-| Product stored as | £16.67 (ex-VAT) |
-| UK buyer sees | £20.00 (incl. 20% VAT) |
-| US buyer sees | \$16.67 (VAT stripped) |
+- Stored base price: `£16.67` (ex-VAT)
+- UK buyer sees: `£20.00` (incl. 20% VAT)
+- US buyer sees: `£16.67` (cross-border VAT stripped)
 
 <Warning>
-  When you change the Merchant Country to a non-US/CA country, a warning is displayed in the admin confirming that VAT-inclusive pricing mode will activate.
+  Changing your **Merchant Country** to a non-US/CA country displays a confirmation warning indicating that VAT-inclusive pricing mode will activate across the storefront.
 </Warning>
 
----
+### Dynamic tax labels
 
-### Dynamic Tax Labels
-
-The tax line label shown on invoices, cart, and checkout adapts based on the customer's country:
-
-| Customer Country | Tax Label |
+| Customer Country | Displayed Tax Label |
 | --- | --- |
-| United States | Sales Tax |
-| Canada | GST/HST |
-| All other countries | VAT |
+| **United States** | Sales Tax |
+| **Canada** | GST/HST |
+| **All other countries** | VAT |
 
 ---
 
-## Per-Item Taxability (`charge_tax`)
+## Per-item taxability (`charge_tax`)
 
-Tax applicability is evaluated per line item using an **OR rule**:
+Line-item taxability is evaluated using an **OR rule**:
 
 ```text
 item_taxable = 1  if  (variant.charge_tax = 1)
                   OR  (any product_field.charge_tax = 1 for this product)
 ```
 
-Both `variant.charge_tax` **and** all `product_field.charge_tax` values must be `0` for an item to be tax-exempt.
-
-### Tax Calculation
+Both `variant.charge_tax` and all `product_field.charge_tax` flags must be `0` for an item to be tax-exempt. Tax applies only to the taxable subtotal:
 
 ```text
-taxableSubtotal = Σ (item.final_price × item.qty)
-                  for all items where item_taxable = 1
+taxableSubtotal = Σ (item.final_price × item.qty)   where item_taxable = 1
 ```
-
-Sales tax (or VAT) is then applied only to `taxableSubtotal`.
-
-### Taxability Propagation Stages
 
 | Stage | Table / Field | Default |
 | --- | --- | --- |
-| Product variant configuration | `product_variants.charge_tax` | Toggle **ON** |
-| Product field configuration | `product_fields.charge_tax` | Toggle **ON** |
-| Add-to-cart event | `shopping_cart_log.item_taxable` | Computed from OR rule |
-| Order placement | `order_details.item_taxable` | Permanently recorded |
+| Product variant | `product_variants.charge_tax` | **ON** |
+| Product custom field | `product_fields.charge_tax` | **ON** |
+| Add-to-cart | `shopping_cart_log.item_taxable` | Computed via OR rule |
+| Order placement | `order_details.item_taxable` | Locked permanently on the order |
 
 <Note>
-  The `item_taxable` value is locked at the time of order placement. Subsequent changes to product variant or field `charge_tax` settings do not retroactively alter existing orders.
+  Changing `charge_tax` on a product later never alters `order_details.item_taxable` on existing historical orders.
 </Note>
 
 ---
 
-## Merchant Location & Currency Settings
+## Order-level handling charges (`?tab=handling`)
 
-Located in the **Merchant Location & Currency** section of `/admin/ecommerce/shipping`.
+Define automatic handling surcharges based on any combination of:
 
-### Merchant Country
+| Trigger Condition | Description |
+| --- | --- |
+| **Order subtotal range** | Minimum and/or maximum order subtotal threshold |
+| **Minimum total weight** | Cart weight threshold in your configured unit |
+| **Minimum item count** | Minimum total quantity of items in the cart |
 
-Determines whether VAT-inclusive pricing mode is activated. A confirmation warning is displayed when selecting any non-US/CA country.
-
-### Currency Settings
-
-| Field | Description | Example |
-| --- | --- | --- |
-| Currency Code | 3-character ISO 4217 code | `USD`, `GBP`, `EUR`, `AUD`, `CAD` |
-| Currency Symbol | Prefix-positioned before all prices | `£19.99`, `€24.00` |
-
-The currency symbol defaults to `$`. It propagates throughout the entire storefront:
-
-<CardGroup cols={3}>
-  <Card title="Shop Catalog" icon="store">
-  </Card>
-
-  <Card title="Product Details" icon="tag">
-  </Card>
-
-  <Card title="Cart" icon="cart-shopping">
-  </Card>
-
-  <Card title="Slide-Out Cart Drawer" icon="sidebar">
-  </Card>
-
-  <Card title="Order Review" icon="list-check">
-  </Card>
-
-  <Card title="Checkout Success" icon="circle-check">
-  </Card>
-
-  <Card title="Order Confirmation Email" icon="envelope">
-  </Card>
-</CardGroup>
+<Info>
+  Handling charges **stack cumulatively** when multiple rules qualify on the same order, and they apply **only to orders containing shippable items** (digital-only orders incur no handling fee).
+</Info>
 
 ---
 
-## Order-Level Handling Charges
+## Warehouse & fulfillment locations (`?tab=warehouses`)
 
-Handling surcharges can be configured to trigger automatically based on combinations of:
+Manage physical inventory facilities and third-party fulfillment mappings directly inside the **Warehouse Locations** tab:
 
-| Trigger Condition | Field |
+| Field | Description |
 | --- | --- |
-| Order subtotal range | Min and/or max subtotal threshold |
-| Minimum total weight | Cart weight in configured units |
-| Minimum item count | Total quantity of items in cart |
+| **Name** | Display name of the warehouse facility |
+| **Code** | Unique short warehouse identifier (e.g., `MAIN-01`, `WEST-02`) |
+| **Active** | Toggle enabling or disabling the facility for fulfillment |
+| **Address Fields** | **Street**, **City**, **Postal Code**, **State**, and **Country** |
+| **ShipStation Warehouse ID** | Optional ShipStation origin warehouse identifier |
+| **ShipStation Carrier ID** | Optional ShipStation carrier identifier tied to the facility |
 
-When all active trigger conditions are satisfied simultaneously, the surcharge is added to the order total.
+Warehouse locations link directly to variant stock allocations and are included in the **Multi-Warehouse Inventory Export** under `/admin/reports`.

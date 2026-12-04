@@ -1,308 +1,346 @@
 ---
 title: "Order Management, Fulfillment, and Refunds in Site Store Pro"
 sidebarTitle: "Orders"
-description: "Manage orders in Site Store Pro — pending queue, order details, partial refunds, payment history, shipment confirmation emails, and checkout custom fields."
+description: "Manage orders in Site Store Pro — admin dashboard, pending queue, order details, printer-friendly receipts, manual payments, partial refunds, digital expiry, and checkout custom fields."
 ---
 
-&
+Manage every stage of the order lifecycle from the Site Store Pro backoffice — from live KPI tracking on the dashboard and daily fulfillment in the pending queue to printer-friendly receipts, manual payment recording, direct gateway refunds, and digital access token controls.
 
-## Admin Home Dashboard
+## Admin home dashboard
 
-Navigate to `/admin/dashboard` for a real-time overview of store performance.
+Navigate to `/admin/dashboard` for a live overview of store activity and customizable report widgets.
 
-### KPI Cards
+### Headline KPI cards
 
-Four headline metrics appear at the top of the dashboard:
+Four **all-time** headline metrics appear across the top of the dashboard:
 
 <CardGroup cols={4}>
   <Card title="Total Sales Revenue" icon="dollar-sign">
-    Aggregate revenue from all completed orders in the selected date window.
+    All-time aggregate revenue collected across completed payments.
   </Card>
 
   <Card title="Orders Processed" icon="box-check">
-    Count of orders that have moved past the pending state.
+    All-time count of orders recorded in your store.
   </Card>
 
   <Card title="Pending Orders" icon="clock">
-    Active orders awaiting fulfillment action.
+    Current count of active orders awaiting fulfillment action.
   </Card>
 
   <Card title="Active Customers" icon="users">
-    Unique customers who placed at least one order in the period.
+    All-time count of retail, wholesale, and ordering customer accounts.
   </Card>
 </CardGroup>
 
-### Dashboard Widgets
+<Info>
+  The four top KPI cards always display **all-time** totals — there is no global dashboard date selector. Instead, each embedded analytics widget manages its own independent date range filter (`30d`, `60d`, `90d`, `120d`, `YTD`, or `Custom`).
+</Info>
+
+### Draggable 3-column widget grid
+
+The dashboard uses a **3-column draggable grid** so you can organize report widgets around your daily workflow:
+
+- Grab the **Drag Section** handle on any widget card to reorder sections across columns.
+- Your custom arrangement saves automatically in browser `localStorage` under the key `admin_dashboard_widget_order`.
+- Click **Reset Layout** at any time to restore the default widget order.
+
+### Embedded dashboard widgets
 
 | Widget | Description |
 | --- | --- |
-| **Order Activity & Revenue Trends** | SVG line/bar graph of daily order volume and revenue |
-| **Orders vs Abandoned Carts** | Conversion rate widget comparing completed orders to abandoned cart sessions |
-| **Cart Conversion Funnel** | Step-by-step funnel from product view → add-to-cart → checkout → purchase |
-| **Customer Spend Analysis** | Distribution of spend per customer segment |
-| **Product Sales Performance** | Top-performing products by revenue and unit count |
+| **Order Activity & Revenue** | Dual-series SVG chart tracking order volume and revenue with an independent date range selector |
+| **Completed vs. Abandoned Carts** | Conversion split bar comparing completed orders to abandoned cart sessions |
+| **Cart Funnel Conversion** | Step-by-step checkout funnel with Guest vs. Registered abandonment breakdown |
+| **Customer Spend Distribution** | Top 5 highest and lowest spending customers with direct profile links |
+| **Top Products Performance** | Top 5 and bottom 5 performing products by unit volume and revenue |
+| **Recent Orders Activity** | Live table displaying the **last 10 orders** with quick links to each order detail page |
 
-### Date Filters
+### Demo store content banner and purge modal
 
-<Info>
-  The dashboard defaults to the last **30 days**. All KPI cards and widgets update when you change the range.
-</Info>
+<Note>
+  Visible to the **Admin** role only.
+</Note>
 
-Available presets:
-
-| Filter | Window |
-| --- | --- |
-| 30d | Last 30 days (default) |
-| 60d | Last 60 days |
-| 90d | Last 90 days |
-| 120d | Last 120 days |
-| YTD | January 1 → today |
-| Custom Range | Any start/end date you choose |
+When sample demo catalog data is present, the dashboard displays a **Demo Store Content Banner** at the top of the workspace. Click the purge action to open the **Purge Modal** and remove demo products, categories, and sample records once you are ready to load your live catalog.
 
 ---
 
-## Pending Orders Queue
+## Pending orders queue
 
 ```http
 GET /admin/pending-orders
 ```
 
-Displays **all active non-completed orders** that require a fulfillment action. Results are paginated at **25 per page**.
+Displays active orders awaiting fulfillment or payment settlement, paginated at **25 per page**. The queue explicitly filters `order_status` to the following four statuses:
 
-<Note>
-  An order appears in the Pending Queue as long as its status has not been set to completed or cancelled. Use this view as your primary daily fulfillment worklist.
-</Note>
+| Status Code | Label |
+| --- | --- |
+| `1` | Pending |
+| `5` | Partially Shipped |
+| `6` | Back Ordered |
+| `10` | Awaiting Payment By Check or PO |
+
+<Tip>
+  Use `/admin/pending-orders` as your daily fulfillment worklist. Completed, shipped, refunded, and cancelled orders automatically clear from this view.
+</Tip>
 
 ---
 
-## Orders List
+## Orders list
 
 ```http
 GET /admin/ecommerce/orders
 ```
 
-Full order lookup across all statuses. Paginated at **25 per page**. Use the search bar to filter by order ID, customer name, or email.
+Browse every order across all statuses, paginated at **25 per page**. Use the search bar to filter orders by:
+
+- Invoice number (`order_invoice_no`)
+- Customer name (`user.name`)
+- Customer email (`user.email`)
 
 ---
 
-## Order Details
+## Order details
 
 ```http
 GET /admin/ecommerce/orders/{id}
 ```
 
-The Order Details page is the central hub for invoice review, fulfillment, and refund actions.
+The Order Details page is the central workspace for order review, fulfillment, payment tracking, refunds, subscriptions, and digital access management.
 
-### Order Comments Block
+### Order comments card
 
-Customer-submitted comments are rendered **above the Items Purchased section** on the invoice. No action is required — they display automatically if the customer entered a comment at checkout.
+The **Order Comments** card always renders above the **Items Purchased** section. If the customer entered checkout comments, they appear automatically; otherwise, the card displays *"no customer comments for this order"*.
 
-### Payment History Log
+### Custom order data card
 
-A structured log of every payment event for the order:
+When an order includes submitted checkout custom fields (`orders.custom_field_data`), the **Custom Order Data** card renders automatically between **Order Comments** and **Items Purchased** in a two-column label/value grid.
 
-| Column | Description |
-| --- | --- |
-| Date | Timestamp of the payment event |
-| Method | Payment gateway used (e.g. Stripe, PayPal) |
-| Status | Outcome: Approved, Declined, Refunded, etc. |
-| Authorization Code | Gateway-returned auth reference |
-| Amount | Dollar value of the transaction |
+### Mark shipped and fulfillment actions
 
-### Mark Shipped
-
-Clicking the **Mark Shipped** button immediately:
-
-1. Updates the order status to **Shipped (status 2)**.
-2. Triggers and sends a **shipment confirmation email** to the customer.
-
-<Warning>
-  The shipment confirmation email is sent the moment you click Mark Shipped. Confirm the shipping address and tracking details are correct before clicking.
-</Warning>
-
-You can also trigger the same action via the **Status dropdown**: selecting status value `2` (Shipped) has identical behavior — the confirmation email fires immediately.
-
-### Send Download Reminder
-
-For orders containing digital items, the **Send Download Reminder** button manually re-dispatches the download reminder email to the customer on demand.
-
-<Info>
-  This button is only visible on orders that include at least one digital download item.
-</Info>
-
-### Double-Confirmation Action Gate
-
-High-consequence email actions — **Resend Order Confirmation** and **Send Download Reminder** — require **two clicks** to execute:
-
-1. The first click reveals a confirmation prompt inline on the page.
-2. The second click sends the email.
-
-<Warning>
-  This two-step gate prevents accidental duplicate emails. Do not click through both steps unless you intentionally want to re-send the email to the customer.
-</Warning>
-
-### Status Dropdown Reference
-
-| Order Status DB Value | Label | Notes |
-| --- | --- | --- |
-| 1 | Open \| Pending | Default on order placement |
-| 7 | Completed | No Email Sent |
-| 2 | Shipped | Triggers shipment confirmation email |
-| 6 | Back-Ordered | No Email Sent |
-| 8 | Partially Refunded | No Email Sent |
-| 3 | Refunded | No Email Sent |
-| 4 | Cancelled | No Email Sent |
-| 0 | Order Failed Or Awaiting Payment | n/a |
-| 10 | Awaiting Payment By Check or PO | n/a |
-
----
-
-## Partial or Full Refunds
-
-Partial or full refunds are issued directly from the Order Details page (`/admin/ecommerce/orders/{id}`).
+The fulfillment card renders when an order is pending and requires physical shipping (`order_status == 1` and `order_shipping_method == 1`):
 
 <Steps>
-  <Step title="Open the Order">
-    Navigate to **Admin → Orders** and click the order you need to refund.
+  <Step title="Open the inline shipment form">
+    Click **Mark Shipped** in the fulfillment card to expand the inline shipping form.
   </Step>
-  <Step title="Set Order Status (Optional for Full Refunds)">
-    Change the order status using the **Update Order Status** dropdown to either **Refunded** or **Partially Refunded** and then click the **Apply Status** button (this will not send the customer an email automatically).
-    
-    > **Note:** If the entire order amount is refunded across payments, the order status will automatically update to **Refunded** upon processing the refund, allowing you to skip this manual status update.
+  <Step title="Enter ship date and tracking number">
+    Select the required **Ship Date** and enter an optional **Tracking Number**. If you leave the tracking number blank, Site Store Pro auto-generates a reference starting with `TRK` followed by 10 characters.
   </Step>
-  <Step title="Click the Refund Button in Payments List">
-    Locate the **Payments** section and click the **Refund** button next to the specific payment you want to refund.
-    
-    > **Automatic Gateway Dispatch:** If the payment was processed via **Stripe**, **PayPal**, or **Paddle**, the refund will automatically post directly to the customer's payment provider via their API.
-  </Step>
-  <Step title="Enter Refund Amount">
-    In the refund modal, review the maximum refundable balance. The field **defaults to the full remaining payment amount**, but can be modified to any smaller amount for partial refunds. You may also add an optional administrative note or reason.
-  </Step>
-  <Step title="Confirm & Process Refund">
-    Ensure the **Post refund via Payment Processor API** toggle is enabled (auto-checked for gateway transactions), and click **Confirm & Process Refund**. The gateway executes the credit, records the refund transaction in `order_refunds`, updates the payment status, and recalculates the balance due.
+  <Step title="Confirm shipment">
+    Click **✓ Confirm Shipment**. The order updates to **Shipped (status 2)** and dispatches the `order_shipment` confirmation email with the ship date and tracking number.
   </Step>
 </Steps>
 
+<Warning>
+  Confirming shipment immediately sends the shipment notification email to the customer. Verify the shipping address, ship date, and tracking number before clicking **✓ Confirm Shipment**.
+</Warning>
+
+### Status dropdown and two-step confirmation
+
+To change an order's status manually, select a new value from the **Update Order Status** dropdown. Changing the dropdown reveals a two-step confirmation bar with **✓ Apply Status** and **Cancel** buttons so accidental changes are never saved.
+
+| Order Status DB Value | Label | Notes |
+| --- | --- | --- |
+| `1` | Open \| Pending | Default on order placement |
+| `7` | Completed | No email sent |
+| `2` | Shipped | Triggers `order_shipment` email upon **✓ Apply Status** |
+| `6` | Back-Ordered | No email sent |
+| `8` | Partially Refunded | No email sent |
+| `3` | Refunded | No email sent |
+| `4` | Cancelled | No email sent |
+| `0` | Order Failed Or Awaiting Payment | Payment incomplete |
+| `10` | Awaiting Payment By Check or PO | Offline payment pending |
+
+<Note>
+  Status `5` (**Partially Shipped**) is excluded from the manual Status dropdown.
+</Note>
+
+### Send download reminder and double-confirmation gate
+
+For orders containing digital download items, the **Send Download Reminder** button dispatches the `download_reminder` email on demand.
+
+High-consequence email actions — **Resend Order Confirmation** and **Send Download Reminder** — use a **two-click confirmation gate**:
+
+1. Click the action button once to reveal an inline confirmation prompt.
+2. Click the confirmation button to send the email.
+
+<Warning>
+  Do not click through both confirmation steps unless you intend to send a duplicate email to the customer.
+</Warning>
+
+### Delete order and automatic inventory restoration
+
+Click **Delete Order** in the top action bar and confirm through the two-step confirmation prompt to permanently delete an order. Before removing the record, Site Store Pro automatically restores stock (`quantity_available += item_qty`) for every line item where `inventory_id > 0`.
+
+### Printer-friendly order receipts
+
+```http
+GET /admin/ecommerce/orders/{id}/receipt
+```
+
+Both **Admin** and **Order Processor** roles can open a clean, printable order receipt from the **Print Receipt** buttons in the Order Details header or **Order Actions** panel.
+
+- **Company header customization:** Click **Edit Header Info** on the receipt to jump directly to `/admin/settings#invoice-header-settings`, where you configure `invoice_company_name`, `invoice_company_address`, and `invoice_company_phone_email`.
+- **Receipt contents:** Displays the order status and customer banner, shipping method and tracking details, itemized products with customizations, dual-UUID **Download** links and **Content Access** links for digital items, and a VAT-aware totals summary that respects your `checkout_show_*` display toggles.
+- **Clean printing:** Styled with print-specific CSS and a one-click print trigger (`window.print()`).
+
 ---
 
-## 1. Direct Gateway API Linkages
+## Digital downloads, content tokens, and subscriptions
 
-When an admin processes a refund, the system resolves the associated payment method and interacts with the respective processor API:
+### Download expiration editor modal
 
-### 1. Stripe Integration
-- **Driver**: `App\Services\Payments\Processors\StripeProcessor`
-- **Mechanism**: Calls the Stripe REST API via `\Stripe\Refund::create()`.
-- **Identifier Resolution**:
-  - Automatically handles Payment Intent IDs (`pi_...`), Charge IDs (`ch_...`), or Customer Payment Methods (`pm_...`).
-  - If a Subscription agreement ID (`sub_...`) is provided, it retrieves the latest invoice and its underlying PaymentIntent to execute the refund.
-- **Amount Handling**: Converted to integer cents with currency preservation.
+For digital download line items, click **Edit File Expiry** to open the expiration editor modal. You can choose a custom date or select one of five quick presets:
 
-### 2. PayPal Integration
-- **Driver**: `App\Services\Payments\Processors\PayPalProcessor`
-- **Mechanism**: Calls the PayPal Captures API v2 (`POST /v2/payments/captures/{capture_id}/refund`).
-- **Identifier & Subscription Fallback**:
-  - Automatically resolves capture IDs from PayPal Checkout Order IDs or Subscription agreement IDs (`I-...`).
-  - If the transaction is a subscription billing agreement sale, it automatically falls back to PayPal's Sale Refund API (`POST /v1/payments/sale/{sale_id}/refund`).
-- **Error Diagnostics**: Intercepts granular error issues and descriptions from PayPal API responses (e.g., already refunded, capture expired, or balance limits) and displays clear toast notifications.
+| Preset | Effect |
+| --- | --- |
+| **+30 Days** | Extends expiration 30 days from today |
+| **+90 Days** | Extends expiration 90 days from today |
+| **+1 Year** | Extends expiration 1 year from today |
+| **Expire (Yesterday)** | Immediately revokes access by setting expiry to yesterday |
+| **No Expiry** | Removes the expiration date for unlimited access duration |
 
-### 3. Paddle Billing Integration
-- **Driver**: `App\Services\Payments\Processors\PaddleProcessor`
-- **Mechanism**: Calls the Paddle Billing Adjustments API (`POST /adjustments`).
-- **Adjustment Types**:
-  - **Full Refund**: Dispatches `action: 'refund'`, `type: 'full'`, and the `transaction_id`.
-  - **Partial Refund**: Retrieves the transaction line items and creates a partial line adjustment with `type: 'partial'` and item-level amount tracking.
-- **Identifier Resolution**: Resolves transaction IDs directly or via Subscription IDs (`sub_...`) and Customer IDs (`ctm_...`).
+### Content access tokens card
 
-### 4. Test Gateway & Offline Ledgers
-- **Test Driver**: `App\Services\Payments\Processors\TestProcessor` returns simulated refund authorizations (`TEST-RFND-XXXXXXXX`) for testing environments.
-- **Offline / Manual Override**: Administrators can uncheck the **Post refund via Payment Processor API** toggle if the payment was already settled outside the gateway (e.g., cash, check, wire transfer, or direct bank chargeback resolution).
+Orders that grant gated digital content display a **Content Access Tokens** card showing each token's access link, **First Accessed** timestamp, and current **Expiry**:
+
+- **Edit Expiry:** Opens the expiration modal with the same five presets (**+30 Days**, **+90 Days**, **+1 Year**, **Expire (Yesterday)**, **No Expiry**).
+- **Regenerate:** Issues a brand-new UUID access token with a fresh **90-day expiry**, invalidating the previous URL.
+
+### Per-item subscription cancellation
+
+Active recurring line items display a **Cancel Sub** button directly inside the **Items Purchased** table. Clicking **Cancel Sub** cancels the underlying subscription agreement with the payment provider and marks the line item inactive.
 
 ---
 
-## 2. Payments Table & Status Behavior
+## Manual payment management and refund history
 
-The **Payments** table on the Order Details view provides clear real-time visibility into the lifecycle of each charge:
+### Manual payment CRUD
+
+Record, edit, or delete offline and manual payments directly inside the **Payments** card on `/admin/ecommerce/orders/{id}`:
+
+| Field | Options / Details |
+| --- | --- |
+| **Date** | Payment transaction date |
+| **Amount** | Monetary value collected |
+| **Method** | `Manual`, `Cash`, `Check`, `Bank Transfer`, or `Other` |
+| **Status** | `Paid` (`1`) or `Pending` (`0`) |
+| **Auth / Ref Code** | Optional check number, wire reference, or manual authorization ID |
+| **Notes** | Optional internal ledger notes |
+
+### Refunding history logs card
+
+Every full or partial refund processed on the order is logged in `order_refunds` and displayed in the dedicated **Refunding History Logs** card, showing refund timestamp, amount, processor reference, linked payment, and administrative notes.
+
+---
+
+## Partial or full refunds
+
+Issue full or partial refunds directly from the Order Details page (`/admin/ecommerce/orders/{id}`).
+
+<Steps>
+  <Step title="Open the order">
+    Navigate to **Admin → Orders** and click the order you need to refund.
+  </Step>
+  <Step title="Set order status (optional for full refunds)">
+    Update the order status via **Update Order Status** to **Refunded** or **Partially Refunded** and click **✓ Apply Status** (no customer email is sent automatically). If cumulative refunds cover the entire order total, the status updates to **Refunded** automatically.
+  </Step>
+  <Step title="Click Refund on the payment row">
+    Locate the **Payments** section and click **Refund** next to the payment you want to credit. Payments captured through **Stripe**, **PayPal**, or **Paddle** post refunds directly through the gateway API.
+  </Step>
+  <Step title="Enter the refund amount">
+    Review the maximum refundable balance in the modal. The field defaults to the full remaining payment amount, or you can enter a smaller value for a partial refund along with an optional reason/note.
+  </Step>
+  <Step title="Confirm and process refund">
+    Keep **Post refund via Payment Processor API** checked for live gateway transactions (or uncheck it for offline adjustments) and click **Confirm & Process Refund**. The refund is logged in `order_refunds`, the payment status updates, and the order balance recalculates automatically.
+  </Step>
+</Steps>
+
+### Direct gateway API linkages
+
+When you process a refund, Site Store Pro resolves the payment method and dispatches to the matching gateway driver:
+
+- **Stripe (`App\Services\Payments\Processors\StripeProcessor`):** Calls `\Stripe\Refund::create()`, automatically resolving Payment Intent (`pi_...`), Charge (`ch_...`), Payment Method (`pm_...`), or Subscription (`sub_...`) IDs with integer-cent currency conversion.
+- **PayPal (`App\Services\Payments\Processors\PayPalProcessor`):** Calls the PayPal Captures API v2 (`POST /v2/payments/captures/{capture_id}/refund`) and automatically falls back to the Sale Refund API (`POST /v1/payments/sale/{sale_id}/refund`) for subscription billing agreements (`I-...`).
+- **Paddle Billing (`App\Services\Payments\Processors\PaddleProcessor`):** Calls `POST /adjustments` with `action: 'refund'` (`type: 'full'` for full refunds, or line-item `type: 'partial'` adjustments), resolving transaction, subscription (`sub_...`), and customer (`ctm_...`) IDs.
+- **Test gateway and offline ledgers (`App\Services\Payments\Processors\TestProcessor`):** Generates simulated refund references (`TEST-RFND-XXXXXXXX`) in test mode. Uncheck **Post refund via Payment Processor API** for cash, check, wire, or external chargeback adjustments.
+
+### Payments table and status behavior
 
 | Status Badge | Condition | Description |
-| :--- | :--- | :--- |
-| **Paid** (Green) | `payment_status = 1` | Charge is captured with no refund balance deducted. |
-| **Partially Refunded** (Amber) | `payment_status = 3` or `refunded_amount > 0` | A portion of the payment has been refunded. Displays the refunded amount subtext (e.g. `-$25.00 refunded`). |
-| **Refunded** (Red) | `payment_status = 2` or `remaining_refundable = 0` | The payment has been 100% refunded. The Refund button is disabled with a checkmark. |
-| **Pending** (Slate) | `payment_status = 0` | Payment authorization is incomplete or awaiting settlement. |
+| --- | --- | --- |
+| **Paid** (Green) | `payment_status = 1` | Charge is captured with no refund balance deducted |
+| **Partially Refunded** (Amber) | `payment_status = 3` or `refunded_amount > 0` | Part of the payment has been refunded (shows refunded subtext, e.g. `-$25.00 refunded`) |
+| **Refunded** (Red) | `payment_status = 2` or `remaining_refundable = 0` | Payment is 100% refunded and the **Refund** button is disabled |
+| **Pending** (Slate) | `payment_status = 0` | Authorization is incomplete or awaiting offline settlement |
 
-### Balance Summary Calculations
-The order ledger dynamically reflects:
-- **Order Total**: Original total order charge.
-- **Total Paid**: Sum of all payments recorded in `order_payments`.
-- **Total Refunded**: Sum of all refunds recorded in `order_refunds` (displayed in red).
-- **Balance Due**: `max(0, Order Total - Total Paid + Total Refunded)`. Displays a green **Paid in Full** badge when the net balance due is $0.00.
+#### Balance summary calculations
 
----
+The order ledger dynamically computes:
 
-## 3. Automated Order Status & Inventory Safeguards
+- **Order Total:** Original total order charge.
+- **Total Paid:** Sum of all payments in `order_payments`.
+- **Total Refunded:** Sum of all refunds in `order_refunds` (displayed in red).
+- **Balance Due:** `max(0, Order Total - Total Paid + Total Refunded)`. Displays a green **Paid in Full** badge when the balance reaches `0.00`.
 
-### Automatic Order Status Elevation
-- When cumulative refunds equal or exceed the order's total charge (`order_total`), the overall `orders.order_status` is automatically set to **3 (Refunded)**.
-- For partial refunds, administrators can optionally set the order status to **Partially Refunded** via the status dropdown.
+### Automated order status and inventory safeguards
 
-### Inventory Restocking Safeguard
-- When the **first refund** on an order is created, the system iterates over the order line items (`order_details`) and increments the available product stock (`product_inventory.quantity_available += item_qty`).
-- Subsequent partial refunds on the same order will not duplicate inventory restocks.
+- **Automatic status elevation:** When cumulative refunds equal or exceed `order_total`, `orders.order_status` automatically updates to `3` (**Refunded**).
+- **First-refund inventory restock:** On the **first refund** created for an order, Site Store Pro restores `product_inventory.quantity_available += item_qty` across `order_details`. Subsequent partial refunds on the same order do not duplicate the restock.
 
----
-
-## 4. Code & Architecture Reference
+### Code and architecture reference
 
 | Component | Path | Description |
-| :--- | :--- | :--- |
-| **Refund Service** | `app/Services/Payments/PaymentRefundService.php` | Centralized refund orchestrator managing validation, gateway API dispatch, and database transactions. |
-| **Contract** | `app/Services/Payments/Contracts/PaymentProcessorInterface.php` | Defines the standard `refund(string $transactionId, float $amount, ?string $reason, string $currency)` contract. |
-| **Stripe Processor** | `app/Services/Payments/Processors/StripeProcessor.php` | Stripe API refund implementation. |
-| **PayPal Processor** | `app/Services/Payments/Processors/PayPalProcessor.php` | PayPal Captures v2 and Subscriptions v1 refund implementation. |
-| **Paddle Processor** | `app/Services/Payments/Processors/PaddleProcessor.php` | Paddle Billing Adjustments API refund implementation. |
-| **Test Processor** | `app/Services/Payments/Processors/TestProcessor.php` | Simulated sandbox test refund driver. |
-| **Order Payment Model** | `app/Models/OrderPayment.php` | Includes `refunds()` relation, `refunded_amount`, and `remaining_refundable` accessors. |
-| **Order Refund Model** | `app/Models/OrderRefund.php` | Includes `payment()` relation and `order_payment_id` attribute. |
-| **Admin Controller** | `app/Livewire/AdminOrderDetails.php` | Livewire component managing modal state, validation, and refund execution. |
-| **Blade View** | `resources/views/livewire/admin-order-details.blade.php` | Renders the Payments table, status badges, and interactive refund modal. |
-| **Toast Component** | `resources/views/components/toast-alert.blade.php` | Renders real-time success and error alerts with secure HTML entity encoding. |
+| --- | --- | --- |
+| **Refund Service** | `app/Services/Payments/PaymentRefundService.php` | Central refund orchestrator handling validation, gateway API dispatch, and transactions |
+| **Processor Contract** | `app/Services/Payments/Contracts/PaymentProcessorInterface.php` | Defines `refund(string $transactionId, float $amount, ?string $reason, string $currency)` |
+| **Stripe Processor** | `app/Services/Payments/Processors/StripeProcessor.php` | Stripe API refund driver |
+| **PayPal Processor** | `app/Services/Payments/Processors/PayPalProcessor.php` | PayPal Captures v2 and Subscriptions v1 refund driver |
+| **Paddle Processor** | `app/Services/Payments/Processors/PaddleProcessor.php` | Paddle Billing Adjustments API refund driver |
+| **Test Processor** | `app/Services/Payments/Processors/TestProcessor.php` | Simulated sandbox refund driver |
+| **Order Payment Model** | `app/Models/OrderPayment.php` | Provides `refunds()`, `refunded_amount`, and `remaining_refundable` |
+| **Order Refund Model** | `app/Models/OrderRefund.php` | Links refunds to `order_payment_id` and `payment()` |
+| **Admin Details Component** | `app/Livewire/AdminOrderDetails.php` | Livewire component managing order actions, payments, refunds, and modals |
+| **Admin Details View** | `resources/views/livewire/admin-order-details.blade.php` | Renders order details, payments, refund logs, and modals |
+| **Toast Component** | `resources/views/components/toast-alert.blade.php` | Displays encoded real-time success and error notifications |
 
 ---
 
-## Invoice Address Formatting
+## Invoice address formatting
 
-US and Canadian order invoices display the city, state, and ZIP in the standard inline format:
+US and Canadian order invoices format city, state/province, and postal code on a single line:
 
 ```text
 San Diego, CA 92101
 ```
 
-- **City** — customer's city
-- **State** — two-letter abbreviation positioned between city and ZIP (US) or province abbreviation (CA)
-- **ZIP / Postal Code** — appended after the state abbreviation
+- **City:** Customer's city
+- **State / Province:** Two-letter US state or Canadian province abbreviation
+- **ZIP / Postal Code:** Appended after the state/province code
 
 ---
 
-## Checkout Custom Fields Manager
+## Checkout custom fields manager
 
 ```http
 GET /admin/ecommerce/checkout/processors
 ```
 
 <Info>
-  Access to the Checkout Custom Fields Manager is restricted to **Admin** role only.
+  Access to the Checkout Custom Fields Manager is restricted to the **Admin** role.
 </Info>
 
-Use this tool to inject custom data-collection fields directly into the checkout flow.
+Add custom data-collection fields directly into the checkout workflow.
 
-### Field Positions
+### Field positions
 
 | Position | Step | Placement |
 | --- | --- | --- |
-| Checkout Step 1 | Shipping form page | Rendered **below** the shipping address form |
-| Billing Page Step 2 | Payment page | Rendered **above** the payment card input |
+| **Checkout Step 1** | Shipping form page | Rendered **below** the shipping address form |
+| **Billing Page Step 2** | Payment page | Rendered **above** the payment card input |
 
-### Field Types
+### Supported field types
 
 | Type | Renders As |
 | --- | --- |
@@ -313,28 +351,24 @@ Use this tool to inject custom data-collection fields directly into the checkout
 | `checkbox` | Single checkbox |
 | `checkbox_group` | Multiple-selection checkboxes |
 
-### Billing Page User Type Filter
+### Billing page user type filter
 
-Step-2 fields can be targeted to specific customer segments:
+Target Step-2 custom fields to specific customer groups:
 
 | Setting | Visibility |
 | --- | --- |
-| Both | Shown to all customers |
-| Public Only | Shown only to standard (non-wholesale) customers |
-| Wholesale Only | Shown only to wholesale accounts |
+| **Both** | Shown to all customers |
+| **Public Only** | Shown only to standard retail customers |
+| **Wholesale Only** | Shown only to wholesale accounts |
 
-### Data Storage
+### Data storage and session carryover
 
-All custom field responses are stored in the `orders.custom_field_data` JSON column on the order record. The data is available in the Order Details view and exportable via the Orders export.
-
-### Session Carryover
-
-Step-1 (shipping page) field values are **held in session** after the customer advances. When the order is placed, Step-1 values are **merged with Step-2 values** and written together into `orders.custom_field_data`.
+Step-1 field values are stored in the customer's session while they continue to payment. When the order is placed, Step-1 values merge with Step-2 values into a single JSON object written to `orders.custom_field_data`, which renders in the **Custom Order Data** card on Order Details.
 
 ```text
 Session (Step 1 values)
         +
 Form POST (Step 2 values)
         ↓
-orders.custom_field_data  (single merged JSON object)
+orders.custom_field_data  (merged JSON object)
 ```

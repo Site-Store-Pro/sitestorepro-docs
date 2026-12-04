@@ -1,238 +1,187 @@
 ---
 title: "Product Detail Pages: Variants, Gallery, and Add to Cart"
 sidebarTitle: "Product Details"
-description: "How Site Store Pro product pages work: choose a layout, select variants, use hover zoom or lightbox, add gift wrapping, and see cross-selling recommendations."
+description: "How Site Store Pro product pages work: 6 layouts, gallery & mobile lock, dependent variants, Direct Order Matrix, Donation/Bill Pay, personalization, cross-selling, and GA4 tracking."
 ---
 
 ## Overview
 
-Product detail pages in Site Store Pro are powered by Alpine.js and deliver a fully interactive shopping experience — including hover zoom, a lightbox gallery, dynamic variant selectors, live price updates, and configurable product customization forms — all without a full page reload.
+Product detail pages (`GET /items/{seo_slug}`) deliver an interactive shopping experience powered by Livewire and Alpine.js — featuring hover zoom, a frosted-glass lightbox, 6 page layouts, dependent variant selectors, Direct Order Matrix, Donation / Bill Pay mode, customization forms, and post-cart upsells.
 
-**Route:** `GET /items/{seo_slug}`
+Product pages automatically emit **Google Analytics 4 (GA4)** **`view_item`** events on page load and **`add_to_cart`** events when items are added.
 
 ---
 
-## Breadcrumb Navigation
+## Breadcrumbs, Return to Search & Admin Shortcut
 
-Every product page displays a **full recursive ancestor breadcrumb trail** built from the category hierarchy. The trail always begins with "Shop" and drills down through every parent category to the product name:
-
-```text
-Shop / Electronics / Laptops / MacBook Pro
-```
-
-<Note>
-  Breadcrumbs are generated dynamically from the category tree. If you restructure your category hierarchy, breadcrumbs update automatically on next page load — no manual changes needed.
-</Note>
-
-### Quick Admin Edit Shortcut
-
-Users with the **Admin role** see an **"Edit Product (Admin)"** button displayed next to the breadcrumbs. Clicking it navigates directly to the product's edit page in the Admin panel, enabling fast corrections without leaving the storefront.
+- **Breadcrumb Navigation:** Renders the full recursive category hierarchy (`Shop / Electronics / Laptops / MacBook Pro`). Toggle visibility globally via **`show_product_details_breadcrumbs`** in `/admin/settings`.
+- **Return to Search Results:** When **`show_return_to_search_results`** is enabled and the shopper arrived from `/shop`, a **Return to Search Results** link takes them straight back to their exact search and filter state.
+- **Quick Admin Edit Shortcut:** Logged-in **Admin** users see an **Edit Product (Admin)** button beside the breadcrumbs linking directly to `/admin/ecommerce/products/{id}/edit`.
 
 ---
 
 ## Image Gallery
 
-The product gallery is built with Alpine.js and supports hover zoom, lightbox, and seamless variant image syncing.
+### Hover Zoom & Lightbox Modal
 
-### Hover Zoom (Lens Magnifier)
+- **200% Hover Zoom Lens:** Hovering over the main product image displays a magnified lens following the cursor.
+- **Click-to-Open Lightbox:** Clicking the main image opens a full-screen lightbox with Previous/Next controls, keyboard navigation (`←`, `→`, `Esc`), `image_alt` accessibility text, and `zoom_label` captions.
 
-When a customer hovers over the main product image, a **200% resolution zoomed lens** follows the cursor. The magnified region is rendered at double the display resolution for sharp detail on high-DPI screens.
+### Thumbnail Strip, Deduplication & Mobile Lock
 
-### Click-to-Open Lightbox Modal
-
-Clicking the main image opens a **full-screen frosted-glass lightbox modal** with:
-
-- Previous / Next navigation arrows
-- Custom `image_alt` tag displayed as accessible alt text
-- Custom `zoom_label` caption displayed below the image in the lightbox
-- Keyboard navigation support (← → arrow keys, Esc to close)
-
-### Thumbnail Strip
-
-A row of thumbnails is displayed below the primary image. Clicking a thumbnail:
-
-1. Swaps the main image to the selected thumbnail
-2. Updates the **active variant** to match
-3. Refreshes the displayed price and available options
-
-<Info>
-  The thumbnail strip is **automatically hidden** when a product has only one image total — keeping the layout clean for single-image products.
-</Info>
-
-Thumbnails are center-aligned below the primary image.
-
-### Variant Color Deduplication
-
-The thumbnail strip enforces **one unique image per color/shade/tint**. If a product has a "Midnight Black" color in sizes S, M, and L — all sharing the same photo — only one thumbnail appears for that color. Switching between sizes of the same color does **not** reset or re-render the gallery.
-
-### Variant–Gallery Sync
-
-Selecting any variant option (color swatch, size button, etc.) automatically:
-
-- Swaps the main image to the first image for that variant
-- Updates the active thumbnail highlight
-- Refreshes the price display, including any `variant_fee` surcharge
+- Clicking a thumbnail swaps the main image, selects the matching variant, and updates pricing.
+- The thumbnail strip is hidden automatically when a product has only one image or when **Hide Thumbnails in Gallery Display** is enabled.
+- **Variant Color Deduplication:** Variants sharing the same color/shade image show a single thumbnail; changing sizes within that color does not reset the gallery.
+- **Lock Mobile Gallery (`lock_mobile_gallery`):** When enabled per product, the gallery image stays pinned at the top of mobile viewports (`< 550px`) while shoppers scroll through descriptions, variants, and custom fields.
 
 ---
 
-## Product Page Layouts
+## Product Page Layouts (6 Templates)
 
-Admins can choose one of **5 layout options** per product, set under:
-
-**Admin → Products → Edit → Advanced Settings → Product Page Layout Option**
+Configure per product under **Admin → Products → Edit → Layout & Video**:
 
 <AccordionGroup>
   <Accordion title="1. Right Side Images (Default)">
-    The standard two-column layout.
-
-    | Column | Content | Width |
-    | --- | --- | --- |
-    | Left | Buy box (title, price, selectors, add to cart) | `col-span-5` |
-    | Right | Image gallery | `col-span-7` |
+    Two-column layout: Buy box on the left (`col-span-5`), image gallery on the right (`col-span-7`).
   </Accordion>
 
   <Accordion title="2. Left Side Images">
-    Mirrors the default — gallery moves to the left column and the buy box shifts right. Useful for products where imagery should lead the browsing experience.
-
-    | Column | Content |
-    | --- | --- |
-    | Left | Image gallery |
-    | Right | Buy box |
+    Mirrored two-column layout with the image gallery on the left and the buy box on the right.
   </Accordion>
 
   <Accordion title="3. Right Side Images With Large Video Player Space Below">
-    Same two-column layout as the default for the upper section. The product video is **pulled out of the columns** and rendered full-width below both, giving video content maximum visual impact.
+    Standard two-column top section with a full-width video player rendered below both columns.
   </Accordion>
 
   <Accordion title="4. Centered Layout With Images On Top">
-    A single-column centered layout ideal for editorial-style product pages.
-
-    | Section | Constraint |
-    | --- | --- |
-    | Gallery | Centered, `max-w-3xl` |
-    | Buy box | Centered below, `max-w-2xl` |
+    Single-column editorial layout: centered gallery (`max-w-3xl`) stacked above a centered buy box (`max-w-2xl`).
   </Accordion>
 
   <Accordion title="5. Centered Layout With Large Video Player On Top">
-    Video is the hero element. Ideal for product launches or demonstration-heavy items.
+    Hero video player (`max-w-4xl`) centered at the top, followed by the gallery and buy box below.
+  </Accordion>
 
-    | Section | Constraint |
-    | --- | --- |
-    | Video player | `max-w-4xl`, featured at top |
-    | Gallery \+ buy box | Below video |
+  <Accordion title="6. No Images | Video On Page">
+    Omits the image gallery completely and renders the product video embed (`[code-embed:ID]` or a raw `<iframe>` auto-wrapped in a responsive 16:9 frame) alongside the buy box.
   </Accordion>
 </AccordionGroup>
 
 ---
 
-## Variant Selectors
+## Variant Selectors, Direct Order Matrix & Pricing
 
-### Dynamic Drill-Down Selectors
+### Dependent Selectors & Live Pricing
 
-When **Use Dependent Selectors** (`dependent_variants`) is enabled for a product, variant selection becomes a guided, progressive flow:
+- **Dependent Selectors (`dependent_variants`):** Guides shoppers step-by-step (e.g., Color first, then Size filtered to valid in-stock combinations).
+- **Reactive Price & Fee Updates:** Updates instantly as variants or customizations change, displaying base price, `variant_fee`, strikethrough original price (when `on_sale = 1` with an active sale window), and optional live item total (`show_item_total`).
+- **Stripe Trial Pricing Display:** Subscription variants with `stripe_trial_enabled = 1` prominently display their `stripe_trial_label`, trial length (`stripe_trial_days`), and any paid trial amount (`stripe_trial_price`) alongside recurring billing terms.
+- **Custom Out-of-Stock Alert Messages:** When a selected variant has zero available stock, the buy box displays the product's assigned out-of-stock alert message from `/admin/inventory-alerts` (or `"Currently Unavailable"` by default).
 
-1. **Color** is selected first — all available colors are shown
-2. **Size** options are then filtered to only combinations that are actually in stock for the chosen color
+### Multi-Variant Direct Order Matrix (`enable_multi_variant_add`)
 
-This eliminates "add to cart → out of stock" frustration by only presenting valid combinations.
+When enabled in **Advanced Settings**, the single-variant dropdown is replaced by a bulk **Direct Order Matrix** in either **`list`** or **`grid`** layout. Shoppers can enter quantities across multiple variants at once and add every non-zero row to the cart in a single click.
 
-### Reactive Price & Fee Updates
+### Donation / Bill Pay Mode (`is_donation_or_bill_pay`)
 
-Every variant can carry a `variant_fee` — an additional charge on top of the base product price (e.g., for a premium finish, a larger size, or an engraved option). The displayed price updates **instantly** when a variant is selected, showing:
+When enabled for a product, the standard fixed-price display becomes an interactive payment/donation input:
 
-- Base price
-- `variant_fee` (if any)
-- Combined total price
-- Strikethrough original price (if a discount is active)
+- Supports either **custom dollar entry** (enforcing configured minimum and maximum bounds) or **comma-separated preset amount buttons**
+- Quantity is automatically locked to **`1`**
 
 ---
 
 ## Quantity & Server-Side Validation
 
-The quantity input accepts integers between **1 and 10,000**. Non-numeric values and out-of-range inputs are sanitized server-side before the add-to-cart action is processed.
+Add-to-cart quantities are strictly validated server-side:
+
+- Maximum allowed quantity per request is capped at **`min(10000, available_stock, product.max_qty)`** (taking existing cart quantities for that variant into account).
+- Quantity is locked to **`1`** whenever `product.max_qty == 1` or `is_donation_or_bill_pay` is enabled.
+- `max_qty` accepts any positive integer limit (not just `1`), allowing per-order caps such as `2`, `5`, or `10`.
 
 ---
 
-## Product Customization Forms (Product Builder)
+## Product Customization Forms & Personalization
 
-Admins can attach a fully custom form to any product, enabling shoppers to specify personalizations before adding to cart. Field types available:
+### Product Customization Fields (6 Types)
 
 | Field Type | Use Case |
 | --- | --- |
-| Text input | Short name, monogram, custom text |
-| Textarea | Longer instructions or notes |
-| Select dropdown | Choose from predefined options |
-| Radio group | Single-choice option buttons |
-| Checkbox | Optional add-on toggle |
-| Multi-select checkboxes | Multiple add-ons from a list |
+| **Text input** (`text`) | Short name, monogram, custom code |
+| **Textarea** (`textarea`) | Longer instructions or notes |
+| **Select dropdown** (`select`) | Predefined single choice |
+| **Radio group** (`radio`) | Single-choice option buttons |
+| **Checkbox** (`checkbox`) | Boolean add-on with optional retail/wholesale surcharge |
+| **Multi-select** (`multiselect`) | Multiple add-ons from a list |
 
-Pricing rules for customization forms can be set independently for **retail** and **wholesale** customers.
+### Gift Wrapping & Personalization
 
----
-
-## Discounts & Pricing Display
-
-When a product or variant has an active discount, the product page displays:
-
-- The **regular (original) price** with a strikethrough
-- The **sale price** prominently alongside
-
-This strikethrough display is driven entirely by the active discount record — no manual price overrides needed.
-
----
-
-## Gift Wrapping & Personalization
-
-If gift wrapping is enabled for a product, a **checkbox** appears in the buy box. Checking it reveals a **text area** where the customer can enter a gift message or engraving text.
+When **Allow Personalization** is enabled on a variant, a checkbox appears in the buy box that reveals the message input when checked.
 
 <Info>
-  The gift wrap fee is added as a **separate line item** on the cart, keeping the product price and the wrapping charge clearly itemized in the order summary.
+  When selected, `personalization_fee` is **added directly into the line item's unit price** and the customer's entered note is saved inside `item_attributes.customizations` — it is **not** created as a separate cart line item.
 </Info>
 
 ---
 
-## "You May Also Like" Carousel
+## "You May Also Like" & Cross-Selling
 
-Below the product description, Site Store Pro displays a **horizontally scrollable carousel** of related products. Related products are drawn from the same category and/or brand as the current product.
+### "You May Also Like" Section (`display_on_item_view`)
 
----
+The **"You May Also Like"** section below the product description is **strictly populated from admin-configured Cross-Sells** marked with `display_on_item_view = true`. Inactive products, deleted products, and products with `show_in_results = 0` are automatically filtered out.
 
-## Cross-Selling
+### Post-Cart Cross-Sell Page (`display_on_post_cart`)
 
-Admins can attach cross-sell items to any product. Cross-sells have two display modes, controlled per cross-sell record:
+**Route:** `GET /shop/post-cart/{variantId}` (`name: shop.post-cart`, powered by `PostCartCrossSell`)
 
-| Setting | Behavior |
-| --- | --- |
-| `display_on_item_view = true` | Cross-sell items appear **below the product description** on the product detail page |
-| `display_on_post_cart = true` | After the customer clicks "Add to Cart", they are **redirected to `/cart/recommendations/{productId}`** instead of seeing the standard cart modal |
+When the added product has one or more active cross-sells with `display_on_post_cart = true`, clicking **Add to Cart** redirects the shopper to `/shop/post-cart/{variantId}` before checkout.
 
-The post-cart cross-sell page presents the recommended items before the customer proceeds to checkout, maximizing upsell opportunity at the peak moment of purchase intent.
+<Note>
+  **Redirect Priority:** Post-Cart Cross-Sell (`GET /shop/post-cart/{variantId}`) takes **priority over both `checkout_redirect` and the standard add-to-cart confirmation modal**.
+</Note>
+
+### `CrossSellListWidget` Parameters
+
+When rendering cross-sells via `CrossSellListWidget`, the component supports the following configuration parameters:
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `productId` | `0` | Source product ID whose cross-sells are queried |
+| `display` | `'grid'` | Display layout (`grid` or carousel/slider mode) |
+| `max` | `12` | Maximum number of cross-sell products to display |
+| `sort` | `'sort_order'` | Ordering: `sort_order`, `name`, or `newest` |
+| `header` | `''` | Custom section heading |
+| `cols` | `4` | Grid column count (clamped between `2` and `6`) |
+| `nav` | `'on'` | Show slider navigation arrows (`on` / `off`) |
+| `autoplay` | `'on'` | Auto-advance carousel slides (`on` / `off`) |
+| `slides` | `4` | Visible slides per view (min `1`) |
+| `speed` | `4000` | Autoplay interval in milliseconds (min `500`) |
+| `instanceId` | auto | Unique DOM instance identifier |
 
 ---
 
 ## Advanced Per-Product Settings
 
-These options are found under **Admin → Products → Edit → Advanced Settings**:
+Configure under **Admin → Products → Edit → Advanced Settings**:
 
 <AccordionGroup>
-  <Accordion title="Max 1 Per Order (max_qty)">
-    When enabled, the quantity selector is disabled and the quantity is locked at **1**. Use this for limited-edition items, event tickets, or one-per-customer offers.
+  <Accordion title="Max Qty Per Order (max_qty)">
+    Enforces a per-order quantity cap. Setting `max_qty = 1` disables quantity selectors and locks quantity to `1`.
   </Accordion>
 
   <Accordion title="Redirect to Checkout (checkout_redirect)">
-    Bypasses the cart entirely. After clicking "Add to Cart", the customer is sent **directly to checkout**. Useful for fast-purchase single items.
+    Bypasses the cart modal after add-to-cart and sends the shopper directly to `/checkout` (unless a Post-Cart Cross-Sell takes priority).
   </Accordion>
 
   <Accordion title="Standalone Purchase (standalone_purchase)">
-    Implies `checkout_redirect`. Additionally **blocks mixing** this product with other items in the same cart session. Ideal for subscriptions or special order items that require isolated fulfillment.
+    Implies `checkout_redirect` and prevents mixing this item with any other product in the same cart.
   </Accordion>
 
   <Accordion title="Use Dependent Selectors (dependent_variants)">
-    Enables the progressive drill-down variant flow — Color first, then Size filtered to valid combinations for that color.
+    Progressive attribute drill-down filtering downstream selectors to valid combinations.
   </Accordion>
 
   <Accordion title="Hide Inventory Levels (hide_inventory_levels)">
-    Suppresses the "X in stock" indicator on the product page. The item remains purchasable; customers simply don't see the inventory count.
+    Suppresses the stock counter on the product page while keeping stock enforcement active.
   </Accordion>
 </AccordionGroup>
 
@@ -246,14 +195,14 @@ These options are found under **Admin → Products → Edit → Advanced Setting
   </Card>
 
   <Card title="Post-Cart Cross-Sells" icon="cart-shopping">
-    `GET /cart/recommendations/{productId}`
+    `GET /shop/post-cart/{variantId}` (`shop.post-cart`)
   </Card>
 
-  <Card title="Admin Edit Shortcut" icon="pen-to-square">
-    Visible to Admin role only — button next to breadcrumbs
+  <Card title="Page Layouts" icon="table-layout">
+    6 templates (including **Layout 6: No Images | Video On Page**)
   </Card>
 
-  <Card title="Dependent Variants" icon="list-tree">
-    Enable per-product via `dependent_variants` in Advanced Settings
+  <Card title="GA4 Events" icon="chart-line">
+    `view_item` and `add_to_cart`
   </Card>
 </CardGroup>

@@ -1,0 +1,337 @@
+---
+title: "Custom Payment Processors (Auto-Discovery)"
+sidebarTitle: "Custom Processors"
+description: "Build drop-in payment processor plugins in Site Store Pro using processor.json auto-discovery, PaymentPluginInterface, checkout JS hooks, automatic admin refunds, and webhooks."
+---
+
+Site Store Pro supports **auto-discovered drop-in payment processor plugins**. By placing a self-contained folder inside `payment-processors/<slug>/`, you can integrate any third-party payment gateway (such as Square, Braintree, or Authorize.net) with zero edits to core checkout, admin, refund, or routing files.
+
+<Note>
+  If you only want to customize a built-in gateway (Stripe, Paddle, or PayPal), use an extension override file instead — for example `payment-processors/stripe/StripeProcessorExtension.php`.
+</Note>
+
+---
+
+## Directory Structure
+
+Place each custom payment plugin in its own subdirectory under `payment-processors/` at the project root:
+
+```text
+payment-processors/
+└── my-gateway/
+    ├── processor.json           # Required auto-discovery manifest
+    ├── MyGatewayProcessor.php   # Driver implementing PaymentPluginInterface
+    ├── checkout.blade.php       # Optional checkout UI partial & JS hooks
+    └── README.md                # Optional setup & credentials guide
+```
+
+<Tip>
+  The `payment-processors/` directory lives outside `app/` by design and is never overwritten by platform updates. You can also inspect `payment-processors/example-gateway/` as a starter template.
+</Tip>
+
+---
+
+## `processor.json` Manifest Schema
+
+`PaymentProcessorManager::discoverManifests()` scans `payment-processors/*/processor.json` on boot. Every valid manifest is loaded automatically.
+
+```json
+{
+  "processor_id": 105,
+  "name": "My Gateway",
+  "class": "PaymentProcessors\\MyGateway\\MyGatewayProcessor",
+  "file": "MyGatewayProcessor.php",
+  "default_production": 0
+}
+```
+
+### Manifest fields
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `processor_id` | `integer` | Yes | Unique numeric ID `>= 4`. IDs `0–3` are reserved for built-in processors (Test, Stripe, Paddle, PayPal) and are ignored if used in a manifest. Use **`100` or higher** to avoid collisions. |
+| `class` | `string` | Yes | Fully qualified PHP class name (FQCN) implementing `PaymentPluginInterface`. |
+| `name` | `string` | No | Display name inserted into `order_processors.processor_name` (defaults to `"Processor #<processor_id>"`). |
+| `file` | `string` | No | PHP filename relative to the plugin directory. Defaults to `<ClassBasename>.php` (derived from `class`). |
+| `default_production` | `0 \| 1` | No | Initial value for `order_processors.production` when the row is first created (`0` = Sandbox, `1` = Production; defaults to `0`). |
+
+<Warning>
+  `PaymentProcessorManager::syncDiscoveredProcessors()` reads the exact key `default_production` (not `production_default`).
+</Warning>
+
+---
+
+## `PaymentPluginInterface` Contract
+
+Your driver class must implement `App\Services\Payments\Contracts\PaymentPluginInterface`, which extends `App\Services\Payments\Contracts\PaymentProcessorInterface`.
+
+The constructor receives a single `bool $sandbox` argument (resolved from `order_processors.production`, where `production = 0` means `$sandbox = true`).
+
+### Method reference (all 11 methods)
+
+#### Inherited from `PaymentProcessorInterface`
+
+| Method Signature | Purpose |
+| --- | --- |
+| `charge(float $amount, string $currency, array $payload): PaymentResult` | Finalizes/captures the charge on the gateway API using the payload built by `buildChargePayload()` and returns a `PaymentResult` DTO (`success`, `authorizationCode`, `transactionId`, `errorMessage`, `processorName`). |
+| `isSandbox(): bool` | Returns `true` when operating against sandbox/test credentials. |
+| `getName(): string` | Human-readable processor name stored in `order_payments.payment_method`. |
+| `refund(string $transactionId, float $amount, ?string $reason = null, string $currency = 'USD'): PaymentResult` | Processes a partial or full refund via the gateway API and returns a `PaymentResult`. |
+
+#### Defined on `PaymentPluginInterface`
+
+| Method Signature | Purpose |
+| --- | --- |
+| `getTypeSlug(): string` | Unique lowercase slug (e.g. `'my-gateway'`). Used by `PaymentProcessorManager::activeProcessorType()`, `window.PaymentProcessorPlugins[slug]`, and `POST /webhooks/payment/{provider}`. |
+| `prepareCheckout(float $amount, string $currency, array $context = []): array` | Called during `OrderReview::preparePayment()`. Must return an array containing at least `['processor' => $this->getTypeSlug(), ...]`, or `['error' => 'message']` on failure. `$context` includes `user`, `items`, `totals`, `paymentMethodId`, `isSubscription`, and `subVariant`. |
+| `buildChargePayload(string $gatewayToken, array $context = []): array` | Converts the browser `$gatewayToken` sent to `OrderReview::placeOrder($gatewayToken)` into the `$payload` array passed to `charge()`. `$context` includes `user` and `totals`. |
+| `getCheckoutViewPath(): ?string` | Returns the absolute filesystem path to the plugin's checkout Blade partial (e.g. `__DIR__ . '/checkout.blade.php'`), or `null` if no custom card UI is needed. |
+| `getCheckoutViewData(float $total, string $currency): array` | Returns associative view variables passed into `checkout.blade.php` during `OrderReview::render()`. |
+| `matchesPayment(OrderPayment $payment): bool` | Returns `true` if a historical `OrderPayment` record belongs to this plugin so `PaymentRefundService` can route admin refunds automatically. |
+| `handleWebhook(Request $request): Response` | Verifies and processes incoming webhook requests delivered to `POST /webhooks/payment/{provider}`. |
+
+---
+
+## Checkout Blade Partial & JS Lifecycle Hooks
+
+When your plugin is active on `/checkout/review`, `OrderReview` renders the file returned by `getCheckoutViewPath()` inside the Payment Method card and invokes matching lifecycle hooks on `window.PaymentProcessorPlugins[slug]`.
+
+### Available JS hooks
+
+Register your hooks on `window.PaymentProcessorPlugins['<your-slug>']`:
+
+| Hook | Signature | When It Runs |
+| --- | --- | --- |
+| `init` | `init(component)` | Runs inside `$nextTick()` when the Order Review Alpine component initializes. Load your gateway's JS SDK and mount card/wallet elements here. |
+| `reboot` | `async reboot(component)` | Runs when Livewire refreshes checkout totals or DOM (for example, when a promo code or shipping option changes). Re-mount or update your widget here. |
+| `handlePlaceOrder` | `async handlePlaceOrder(component)` | Runs when the customer clicks **Place Order** *before* `preparePayment()`. Use this for client-side tokenization flows (e.g., Square Web Payments SDK): tokenize the card, then call `await component.$wire.placeOrder(token)` directly. |
+| `handlePrepared` | `async handlePrepared(component, data)` | Runs *after* `component.$wire.preparePayment()` returns `{ processor: '<slug>', ... }` (only if `handlePlaceOrder` was not defined). Use this for two-step flows where the server must create a payment session/intent first, then call `await component.$wire.placeOrder(token)`. |
+
+Inside any hook, `component` exposes:
+- `component.$wire.preparePayment()` — invokes server-side `prepareCheckout()`
+- `component.$wire.placeOrder(gatewayToken)` — invokes `buildChargePayload()` and `charge()`
+- `component.errorMessage` — displays a validation or payment error banner to the customer
+- `component.processing` — boolean controlling the submit button loading state (set to `false` on error)
+
+---
+
+## Automatic Boot, Refund, and Webhook Wiring
+
+### 1. Boot discovery & database sync
+
+During application boot, `PluginServiceProvider::boot()` calls `PaymentProcessorManager::syncDiscoveredProcessors()`:
+
+- Scans `payment-processors/*/processor.json`.
+- Ignores manifests with `processor_id < 4` or missing `class`.
+- Loads the driver PHP file via `require_once`.
+- Calls `OrderProcessor::firstOrCreate(['processor_id' => $procId], [...])` so the processor appears automatically in **Admin → Checkout → Processors** without overwriting any existing admin toggles or renamed labels.
+
+### 2. Automatic admin refunds
+
+When an admin issues a partial or full refund from **Admin → Orders → Order Details**, `PaymentRefundService::resolveProcessorForPayment()` checks built-in gateways first and then iterates over every registered `PaymentPluginInterface` driver returned by `PaymentProcessorManager::getPluginProcessors()`.
+
+The first plugin whose `matchesPayment(OrderPayment $payment)` returns `true` is instantiated (preserving sandbox/live mode) and receives the `refund($transactionId, $amount, $reason)` call.
+
+### 3. Automatic webhooks
+
+Every plugin automatically receives CSRF-exempt webhook requests at:
+
+```text
+POST /webhooks/payment/{provider}
+```
+
+`PaymentPluginWebhookController::handle()` resolves the plugin via `PaymentProcessorManager::resolveByTypeSlug($provider)` (matching `getTypeSlug()` case-insensitively) and passes the `Illuminate\Http\Request` to `$plugin->handleWebhook($request)`.
+
+---
+
+## Minimal Working Example
+
+You can copy `payment-processors/example-gateway/` as a starting point and upgrade it to `PaymentPluginInterface` by adding `processor.json` and `checkout.blade.php`.
+
+### 1. `payment-processors/my-gateway/processor.json`
+
+```json
+{
+  "processor_id": 105,
+  "name": "My Gateway",
+  "class": "PaymentProcessors\\MyGateway\\MyGatewayProcessor",
+  "file": "MyGatewayProcessor.php",
+  "default_production": 0
+}
+```
+
+### 2. `payment-processors/my-gateway/MyGatewayProcessor.php`
+
+```php
+<?php
+
+namespace PaymentProcessors\MyGateway;
+
+use App\Models\OrderPayment;
+use App\Services\Payments\Contracts\PaymentPluginInterface;
+use App\Services\Payments\PaymentResult;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class MyGatewayProcessor implements PaymentPluginInterface
+{
+    public function __construct(private readonly bool $sandbox = true) {}
+
+    public function getTypeSlug(): string
+    {
+        return 'my-gateway';
+    }
+
+    public function isSandbox(): bool
+    {
+        return $this->sandbox;
+    }
+
+    public function getName(): string
+    {
+        return 'My Gateway' . ($this->sandbox ? ' (Sandbox)' : '');
+    }
+
+    public function prepareCheckout(float $amount, string $currency, array $context = []): array
+    {
+        return [
+            'processor' => $this->getTypeSlug(),
+            'amount'    => $amount,
+            'currency'  => strtoupper($currency),
+            'publicKey' => $this->sandbox
+                ? env('MY_GATEWAY_SANDBOX_PUBLIC_KEY', '')
+                : env('MY_GATEWAY_PUBLIC_KEY', ''),
+        ];
+    }
+
+    public function buildChargePayload(string $gatewayToken, array $context = []): array
+    {
+        return [
+            'token' => $gatewayToken,
+            'email' => $context['user']->email ?? null,
+        ];
+    }
+
+    public function charge(float $amount, string $currency, array $payload): PaymentResult
+    {
+        $token = $payload['token'] ?? '';
+        if ($token === '') {
+            return new PaymentResult(
+                success:           false,
+                authorizationCode: '',
+                errorMessage:      'Missing payment token from checkout.',
+                processorName:     $this->getName(),
+            );
+        }
+
+        // TODO: Call your gateway API to authorize/capture $amount using $token
+        $txId = 'mg_' . bin2hex(random_bytes(8));
+
+        return new PaymentResult(
+            success:           true,
+            authorizationCode: $txId,
+            transactionId:     $txId,
+            processorName:     $this->getName(),
+        );
+    }
+
+    public function refund(
+        string $transactionId,
+        float $amount,
+        ?string $reason = null,
+        string $currency = 'USD'
+    ): PaymentResult {
+        // TODO: Call your gateway refund API for $transactionId and $amount
+        $refundId = 'mgrf_' . bin2hex(random_bytes(6));
+
+        return new PaymentResult(
+            success:           true,
+            authorizationCode: $refundId,
+            transactionId:     $refundId,
+            processorName:     $this->getName(),
+        );
+    }
+
+    public function getCheckoutViewPath(): ?string
+    {
+        return __DIR__ . '/checkout.blade.php';
+    }
+
+    public function getCheckoutViewData(float $total, string $currency): array
+    {
+        return [
+            'publicKey' => $this->sandbox
+                ? env('MY_GATEWAY_SANDBOX_PUBLIC_KEY', '')
+                : env('MY_GATEWAY_PUBLIC_KEY', ''),
+            'total'     => $total,
+            'currency'  => strtoupper($currency),
+        ];
+    }
+
+    public function matchesPayment(OrderPayment $payment): bool
+    {
+        return str_contains(strtolower((string) $payment->payment_method), 'my gateway')
+            || str_starts_with((string) $payment->authorization_code, 'mg_');
+    }
+
+    public function handleWebhook(Request $request): Response
+    {
+        // TODO: Verify the gateway's webhook signature header before acting on payload
+        return response()->json(['status' => 'ok']);
+    }
+}
+```
+
+### 3. `payment-processors/my-gateway/checkout.blade.php`
+
+```blade
+<div id="my-gateway-card-container" class="p-4 border border-slate-200 rounded-xl bg-white">
+    <p class="text-sm text-slate-600">Enter your card details below.</p>
+    {{-- Mount your gateway JS SDK input fields here --}}
+</div>
+
+<script>
+    window.PaymentProcessorPlugins = window.PaymentProcessorPlugins || {};
+    window.PaymentProcessorPlugins['my-gateway'] = {
+        init(component) {
+            // Initialize gateway SDK inside #my-gateway-card-container
+        },
+
+        async reboot(component) {
+            // Re-mount or refresh widget when totals update
+        },
+
+        async handlePlaceOrder(component) {
+            try {
+                // Replace with real SDK tokenization (e.g., const token = await sdk.tokenize())
+                const token = 'tok_example_12345';
+                await component.$wire.placeOrder(token);
+            } catch (err) {
+                component.errorMessage = err.message || 'Payment tokenization failed.';
+                component.processing = false;
+            }
+        }
+    };
+</script>
+```
+
+### 4. Activate in Admin
+
+1. Navigate to **Admin → Checkout → Processors** (`/admin/ecommerce/checkout/processors`).
+2. Confirm **My Gateway** (`ID 105`) appears automatically in the Processors table.
+3. Select **My Gateway** as the **Primary Processor** (or add it to Secondary/Tertiary for Randomize Mode).
+4. Toggle **Production** OFF for sandbox testing or ON for live charges.
+
+---
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Payment Overview" icon="layout-grid" href="/payments/overview">
+    Configure processors, checkout rules, custom checkout fields, and opt-ins.
+  </Card>
+
+  <Card title="Webhooks Reference" icon="webhook" href="/payments/webhooks">
+    Webhook endpoints, signature verification, and CSRF exemptions.
+  </Card>
+</CardGroup>

@@ -1,55 +1,85 @@
 ---
 title: "Plugin System: Architecture, Admin Panel, and Settings"
 sidebarTitle: "Plugin System"
-description: "How the Site Store Pro plugin system works, including plugin discovery, the /admin/plugins panel, settings API, shortcode embedding, and deployment commands."
+description: "How the Site Store Pro plugin system works, including plugin discovery, the /admin/plugins panel, multi-language translations, PluginManager API, shortcode embedding, and deployment."
 ---
 
-The Site Store Pro plugin system supports display plugins (rendered via shortcodes into CMS pages and product descriptions) and shipping plugins (invoked programmatically to return real-time carrier rates). Plugins are managed at `/admin/plugins` — no Artisan commands are needed to activate or configure them.
+The Site Store Pro plugin system supports display plugins (rendered via shortcodes into CMS pages and product descriptions), real-time carrier shipping plugins, and custom top-navigation plugins. You manage all plugins from **Admin → Plugins** (`/admin/plugins`) with live search, URL-synced type filtering, and instant activation toggles — no Artisan commands are needed to enable or configure plugins.
 
 ## Overview
 
 | Concept | Detail |
 | --- | --- |
-| **Discovery** | Built-in plugins auto-boot on startup. Drop-in folders in `/plugins/` are scanned on every boot. |
-| **Configuration** | All settings stored in the `plugin_settings` table. Managed at `/admin/plugins`. |
-| **Embedding** | Display plugins use shortcodes: `[plugin:slug]` or `[plugin:slug param=value]`. |
-| **Shipping** | Shipping plugins are invoked programmatically via the `PluginManager` singleton. |
-| **Activation** | Toggle active/inactive in the Admin Panel. No Artisan command needed. |
+| **Discovery** | Built-in plugins are registered in `App\Providers\PluginServiceProvider` and seeded via `DatabaseSeeder`. Drop-in folders in `/plugins/` are auto-discovered on every boot. |
+| **Configuration** | Settings are stored in `plugin_settings` (with per-language overrides in `plugin_setting_translations`) and managed at `/admin/plugins`. |
+| **Embedding** | Display plugins render via shortcodes (`[plugin:slug]` or `[plugin:slug param=value]`) processed by `ShortcodeProcessor::process()`. |
+| **Shipping** | Shipping plugins are invoked programmatically via `PluginManager::getShippingRates()`. |
+| **Top Navigation** | Navigation plugins implement `TopNavigationPlugin` and extend header menu item types. |
+| **Activation** | Toggle active/inactive in the Admin Panel with no page reload or deployment. |
+
+---
+
+## Plugin Types
+
+Site Store Pro recognizes the following plugin types across the Admin Plugin Manager and TinyMCE shortcode picker:
+
+| Type | Shortcode Eligible | Purpose |
+| --- | --- | --- |
+| `display` | Yes | General storefront widgets (slideshows, featured items, FAQs, calendars, modals, etc.) |
+| `quickcart` | Yes | Slide-out or inline quick-cart UI widgets |
+| `searchbar` | Yes | Search bar widgets (e.g. Live Search) |
+| `checkout-features` | Yes | Checkout enhancement widgets |
+| `product-features` | Yes | Product page enhancement widgets |
+| `shipping` | No | Real-time carrier shipping rate calculators (FedEx, UPS, USPS, custom) |
+| `email` | No | Email and messaging integrations |
+| `top-navigation` | No | Custom header navigation item renderers (`TopNavigationPlugin`) |
 
 ---
 
 ## Admin Panel (`/admin/plugins`)
 
-### Plugin List
+### Plugin list & filtering
+
+The Plugin Manager list includes:
+
+- **Live search** (`wire:model.live="search"`): Filters plugins in real time by name or shortcode.
+- **Type filter with URL sync** (`?type=<type>`): Filter the list by plugin type using the dropdown or by linking directly to `/admin/plugins?type=shipping`, `/admin/plugins?type=display`, `/admin/plugins?type=top-navigation`, etc.
 
 Each plugin row displays:
 
-- **Name** and description
-- **Type badge**: `display` (indigo), `shipping` (amber), `email` (emerald)
-- **Shortcode** (for display plugins)
+- **Name**, description, and author
+- **Type badge** (`display`, `shipping`, `email`, `top-navigation`, etc.)
+- **Shortcode** (shown for shortcode-eligible types: `display`, `quickcart`, `searchbar`, `checkout-features`, `product-features`)
 - **Version**
 - **Active toggle** — saves immediately with no page reload
-- **Settings button** — opens the slide-in settings panel
+- **Settings button** — opens or toggles the slide-in settings panel
 
-### Settings Panel
+### Settings panel
 
-The settings panel slides in from the right and contains three tabs:
+The settings panel slides in from the right and contains up to **four tabs**:
 
 <Tabs>
   <Tab title="Settings">
-    A data-driven form generated from the plugin's `plugin_options` rows. Fields are rendered based on `field_type` (input, textarea, select, toggle, etc.). Changes are saved immediately on form submission.
+    A data-driven form generated from the plugin's `plugin_options` rows. Fields are rendered based on `field_type` (input, textarea, select, toggle, color, CSS editor, etc.) and saved immediately to `plugin_settings`.
   </Tab>
   <Tab title="Usage">
     - The plugin's **shortcode** with a one-click copy button
-    - Usage instructions and examples
-    - Link to external documentation (if configured)
+    - Usage instructions and parameter examples
+    - Link to external documentation (`help_url`, if configured)
   </Tab>
   <Tab title="Activation">
     Only shown when `activation_required = yes`.
 
     - Activation instructions
-    - License key entry field
+    - License / activation key entry field
     - Activate / Deactivate controls
+  </Tab>
+  <Tab title="🌐 Translations">
+    Only shown when `$plugin->getTranslatableFields()` is non-empty.
+
+    - Switch between any active non-default storefront language
+    - Edit and save translated setting values into `plugin_setting_translations`
+    - Click **Auto-Translate with OpenAI** to automatically translate all translatable plugin fields for the selected language via `TranslationService::translatePlugin()`
   </Tab>
 </Tabs>
 
@@ -66,8 +96,8 @@ Display plugins are embedded in any CMS page or product description using the sh
 ```
 
 - The slug immediately follows `plugin:`
-- Parameters are space-separated key=value pairs
-- No quotes needed around values unless they contain spaces
+- Parameters are space-separated `key=value` pairs
+- Wrap parameter values in quotes if they contain spaces (e.g. `header="New Arrivals"`)
 
 ---
 
@@ -84,10 +114,10 @@ $plugin = Plugin::where('shortcode', 'slideshow-2026')->first();
 $settings = $plugin->getSettings();
 
 // Get a single setting with fallback default
-$css = $plugin->getSetting('live_css', '');
+$css = $plugin->getSetting('custom_css', '');
 
 // Save settings
-$plugin->saveSettings(['live_css' => '.wrapper { width: 100%; }']);
+$plugin->saveSettings(['custom_css' => '.slideshow-plugin-wrapper { width: 100%; }']);
 
 // Query active plugins by type
 $activeDisplay = Plugin::active()->ofType('display')->get();
@@ -95,54 +125,75 @@ $activeDisplay = Plugin::active()->ofType('display')->get();
 
 ---
 
-## Using PluginManager
+## Using `PluginManager` and `ShortcodeProcessor`
 
-The `PluginManager` singleton is available via the service container and handles both rendering display plugins and aggregating shipping rates:
+The `PluginManager` and `ShortcodeProcessor` singletons are registered in `App\Providers\PluginServiceProvider` and resolved via Laravel's service container.
+
+### Rendering shortcodes and inspecting registered plugins
 
 ```php
 use App\Plugins\Support\PluginManager;
+use App\Plugins\Support\ShortcodeProcessor;
+use App\Plugins\Support\ShippingContext;
 
 $manager = app(PluginManager::class);
 
-// Render a display plugin by slug
-$html = $manager->renderDisplay('slideshow-2026', ['id' => '3']);
+// Render shortcodes inside HTML/CMS content
+$html = app(ShortcodeProcessor::class)->process('[plugin:slideshow-2026 id=3]');
 
-// Get shipping rates
-use App\Plugins\Support\ShippingContext;
+// Look up a specific display plugin or list all registered display plugins
+$slideshow = $manager->getDisplay('slideshow-2026'); // ?DisplayPlugin
+$allDisplay = $manager->allDisplayPlugins();         // array<string, DisplayPlugin>
 
+// Inspect shipping and top-navigation plugins
+$shippingPlugins = $manager->getShippingPlugins();   // Collection<string, ShippingPlugin>
+$navPlugin       = $manager->getTopNavPlugin('search_bar'); // ?TopNavigationPlugin
+$allTopNav       = $manager->allTopNavPlugins();     // array<string, TopNavigationPlugin>
+$allPlugins      = $manager->all();                  // Collection of all registered plugins
+
+// Fetch real-time shipping rates from all active shipping plugins
 $context = new ShippingContext(
     fromZip: '75001',
     toZip: '10001',
     toCountry: 'US',
     weightLbs: 2.5,
-    declaredValue: 99.99
+    declaredValue: 99.99,
+    items: [] // Optional cart line items array
 );
 
-$rates = $manager->getShippingRates($context); // Aggregates from all active shipping plugins
+$rates = $manager->getShippingRates($context); // Merged and sorted low-to-high by rate
 ```
 
-The `getShippingRates()` call queries every active shipping plugin and merges the results into a single array, sorted low-to-high by rate.
+### `PluginManager` method reference
+
+| Method | Return Type | Description |
+| --- | --- | --- |
+| `getDisplay(string $slug)` | `?DisplayPlugin` | Returns the registered display plugin matching `$slug`, or `null`. |
+| `allDisplayPlugins()` | `array` | Returns all registered display plugins keyed by slug. |
+| `getShippingPlugins()` | `Collection` | Returns all registered shipping plugin instances. |
+| `getTopNavPlugin(string $slug)` | `?TopNavigationPlugin` | Returns the registered top-navigation plugin matching `$slug`, or `null`. |
+| `allTopNavPlugins()` | `array` | Returns all registered top-navigation plugins keyed by slug. |
+| `all()` | `Collection` | Returns a combined collection of all registered display, shipping, and top-navigation plugins. |
+| `getShippingRates(ShippingContext $context)` | `array` | Queries every active shipping plugin (`activation_status = 1`) and merges rates sorted low-to-high. |
 
 ---
 
 ## Plugin Deployment Checklist
 
-Run the following commands after a fresh installation or when adding new plugins:
+Built-in plugins are registered in `App\Providers\PluginServiceProvider` and seeded as part of `DatabaseSeeder`:
 
 ```bash
-# 1. Create plugin tables
+# 1. Run migrations (creates plugins, plugin_options, plugin_settings, and translation tables)
 php artisan migrate
 
-# 2. Seed built-in plugins (Slideshow, Featured Items, FedEx, UPS, USPS)
-php artisan db:seed --class=PluginSeeder
+# 2. Seed database records (includes built-in plugins via DatabaseSeeder)
+php artisan db:seed
 
-# 3. Clear caches
+# 3. Clear application caches
 php artisan optimize:clear
 ```
 
-<Info>
-  Re-running the seeder is safe — all records use `updateOrCreate`, so existing settings are not overwritten.
-</Info>
+Drop-in plugins placed in `/plugins/<folder>/` are discovered and synced automatically on the next request without running any seeder.
 
 ---
 
@@ -164,7 +215,7 @@ This design means:
 
 <CardGroup cols={2}>
   <Card title="Display Plugins" icon="image" href="/plugins/display-plugins">
-    Slideshow, Featured Items, Cross-Sell List, Events Calendar, and Live Search.
+    Reference for all 13 built-in display plugins, shortcodes, and CSS layering.
   </Card>
 
   <Card title="Shipping Plugins" icon="truck" href="/plugins/shipping-plugins">
@@ -172,6 +223,6 @@ This design means:
   </Card>
 
   <Card title="Custom Plugins" icon="code" href="/plugins/custom-plugins">
-    Build and drop in your own display or shipping plugins.
+    Build and drop in your own display, shipping, or top-navigation plugins.
   </Card>
 </CardGroup>

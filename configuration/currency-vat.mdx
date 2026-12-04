@@ -1,20 +1,20 @@
 ---
 title: "Currency, VAT Rates, and Pricing Configuration in Site Store Pro"
 sidebarTitle: "Currency & VAT"
-description: "Configure currency and VAT in Site Store Pro — VAT-inclusive display for domestic buyers, automatic cross-border VAT removal, and country-based tax labels."
+description: "Configure currency and VAT in Site Store Pro — VAT-inclusive display for domestic buyers, automatic cross-border VAT removal, country-based tax labels, and CurrencyService helpers."
 ---
 
 Site Store Pro supports full international currency and VAT configuration. Once you set your merchant country and currency, the platform automatically handles VAT-inclusive display pricing for domestic buyers and transparent VAT removal for US and Canadian cross-border customers.
 
 ---
 
-## Merchant Location & Currency
+## Merchant location & currency
 
 Navigate to **Admin → Shipping & Taxes Console** (`/admin/ecommerce/shipping`) and locate the **Merchant Location & Currency** section.
 
 | Setting | Description |
 | --- | --- |
-| **Merchant Country** | Defaults to United States. Determines whether VAT-inclusive mode activates. |
+| **Merchant Country** | Defaults to United States (`US`). Determines whether VAT-inclusive mode activates. |
 | **Currency Code** | 3-character ISO 4217 code (e.g., `USD`, `GBP`, `EUR`, `AUD`, `CAD`) |
 | **Currency Symbol** | Prefix-positioned symbol displayed before prices (e.g., `£19.99`). Defaults to `$`. |
 
@@ -22,7 +22,7 @@ Navigate to **Admin → Shipping & Taxes Console** (`/admin/ecommerce/shipping`)
   An amber warning banner is shown in the admin panel when you select a non-US/Canadian merchant country, alerting you that VAT-inclusive pricing mode will activate.
 </Warning>
 
-### Common Currency Examples
+### Common currency examples
 
 | Currency | Code | Symbol |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Navigate to **Admin → Shipping & Taxes Console** (`/admin/ecommerce/shipping`)
 
 ---
 
-## Currency Symbol Propagation
+## Currency symbol propagation
 
 Once saved, the currency symbol is applied consistently across the entire storefront:
 
@@ -59,11 +59,11 @@ Once saved, the currency symbol is applied consistently across the entire storef
 
 ---
 
-## VAT-Inclusive Pricing
+## VAT-inclusive pricing
 
-VAT-inclusive pricing activates **automatically** when your Merchant Country is set to any country other than the United States or Canada.
+VAT-inclusive pricing activates **automatically** when your Merchant Country is set to any country other than the United States (`US`) or Canada (`CA`).
 
-### How Prices Are Stored
+### How prices are stored
 
 <Info>
   The database always stores **ex-VAT (net) values** in the `public_price`, `wholesale_price`, and `sale_price` columns. VAT is applied at display time — never stored in the price itself.
@@ -71,7 +71,7 @@ VAT-inclusive pricing activates **automatically** when your Merchant Country is 
 
 This means your stored prices are always the net amount, and the VAT rate is layered on at render time based on the customer's location.
 
-### Domestic VAT (Merchant Country = Customer Country)
+### Domestic VAT (merchant country = customer country)
 
 When a customer is located in the same country as the merchant:
 
@@ -79,9 +79,9 @@ When a customer is located in the same country as the merchant:
 - The order review page shows an informational line: **"Includes VAT £X.XX"**
 - This is a breakdown label only — it is **not** an additive charge on top of the displayed price
 
-### Cross-Border VAT Removal (US & Canadian Buyers)
+### Cross-border VAT removal (US & Canadian buyers)
 
-When the platform detects a buyer located in the US or Canada:
+When the platform detects a buyer located in the US or Canada buying from a VAT-inclusive merchant:
 
 1. The order subtotal is divided by `(1 + rate/100)` to **strip the embedded VAT**
 2. No VAT line is shown in the order summary
@@ -97,7 +97,7 @@ When the platform detects a buyer located in the US or Canada:
 
 ---
 
-## Dynamic Tax Labels
+## Dynamic tax labels
 
 The tax label displayed at checkout adapts automatically to the customer's country:
 
@@ -109,24 +109,53 @@ The tax label displayed at checkout adapts automatically to the customer's count
 
 ---
 
-## VAT Rate Source
+## VAT rate source
 
-The merchant VAT rate is looked up from the `shipping_countries` table. The system matches the merchant's configured country code where `charge_vat = 1` and reads the `custom_vat_rate` column.
+The merchant VAT rate is resolved by `CurrencyService::merchantVatRate()` from the `shipping_countries` table. For a non-zero VAT rate to be returned, **both** of the following flags must be enabled on the merchant country's row:
 
-**Example:** A UK merchant (`GB`) with `custom_vat_rate = 20` results in **20% VAT** applied to all domestic display prices.
+- `shipping_countries.is_active = 1`
+- `shipping_countries.charge_vat = 1`
 
-To update your VAT rate, navigate to **Admin → Shipping & Taxes Console** and edit the VAT rate for your merchant country in the shipping countries table.
+When both conditions match the merchant's configured country `code`, `merchantVatRate()` returns the float value stored in `custom_vat_rate`. If either `is_active` or `charge_vat` is `0` (or if the merchant country is `US` or `CA`), `merchantVatRate()` returns `0.0`.
+
+**Example:** A UK merchant (`GB`) with `is_active = 1`, `charge_vat = 1`, and `custom_vat_rate = 20` results in **20% VAT** applied to all domestic display prices.
+
+To update your VAT rate, navigate to **Admin → Shipping & Taxes Console**, ensure your merchant country is active with VAT charging enabled, and edit its VAT rate in the shipping countries table.
 
 ---
 
-## Caching & Performance
+## `CurrencyService` static helpers
+
+When extending Blade templates, Livewire components, or custom checkout logic, use the static helper methods on `App\Services\CurrencyService`:
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `format()` | `CurrencyService::format(float $amount): string` | Formats a numeric amount with two decimals and the configured currency symbol prefix (e.g., `$19.99`, `£19.99`). |
+| `formatSigned()` | `CurrencyService::formatSigned(float $amount): string` | Formats an amount with a leading minus sign before the symbol for negative values and discounts (e.g., `-$5.00`). |
+| `applyVatToPrice()` | `CurrencyService::applyVatToPrice(float $basePrice): float` | Computes the VAT-inclusive display price from a stored ex-VAT price using `basePrice × (1 + rate/100)`. Returns `$basePrice` unchanged when `merchantVatRate()` is `0`. |
+| `extractVat()` | `CurrencyService::extractVat(float $inclusivePrice, ?float $rate = null): float` | Extracts the VAT portion embedded inside a VAT-inclusive price using `inclusivePrice × rate / (100 + rate)`. Defaults to `merchantVatRate()` when `$rate` is omitted. |
+| `stripVat()` | `CurrencyService::stripVat(float $inclusivePrice, float $rate): float` | Strips VAT from an inclusive price to obtain the ex-VAT net amount using `inclusivePrice / (1 + rate/100)`. |
+| `isCrossBorderExport()` | `CurrencyService::isCrossBorderExport(?string $customerCountryCode = null): bool` | Returns `true` when the merchant operates in VAT-inclusive mode and the customer's country is `US` or `CA` (indicating VAT should be stripped). |
+| `flushCache()` | `CurrencyService::flushCache(): void` | Clears both the in-request runtime cache and the 60-minute `currency_config` application cache entry. |
+
+```php
+use App\Services\CurrencyService;
+
+$displayPrice = CurrencyService::applyVatToPrice($variant->public_price);
+$formatted    = CurrencyService::format($displayPrice);
+$vatIncluded  = CurrencyService::extractVat($displayPrice);
+```
+
+---
+
+## Caching & performance
 
 <Note>
-  Currency and VAT configuration is cached for **60 minutes**. Saving your shipping configuration in the admin panel **automatically flushes this cache**, so changes take effect on the very next request.
+  Currency and VAT configuration is cached in `currency_config` for **60 minutes**. Saving your shipping configuration in the admin panel calls `CurrencyService::flushCache()` automatically, so changes take effect on the very next request.
 </Note>
 
-The platform handles all currency symbol propagation, VAT rate lookups, cross-border detection, and price formatting automatically. No code changes are required when switching currencies or VAT rates — simply update the settings in **Admin → Shipping & Taxes Console** and the storefront updates immediately.
+The platform handles currency symbol propagation, VAT rate lookups, cross-border detection, and price formatting automatically. No code changes are required when switching currencies or VAT rates — update the settings in **Admin → Shipping & Taxes Console** and the storefront updates immediately.
 
-## Third-Party Tax API Integration
+## Third-party tax API integration
 
 Site Store Pro includes a structured integration point for **Avalara** (or similar tax API) services. Contact your implementation partner for details on enabling a live tax API connection.

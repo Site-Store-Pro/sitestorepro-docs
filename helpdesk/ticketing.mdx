@@ -1,274 +1,175 @@
 ---
 title: "Helpdesk Ticketing: Submit and Manage Support Requests"
 sidebarTitle: "Ticketing"
-description: "Submit and manage support tickets in Site Store Pro with ticket forms, staff console, agent queues, tokenized guest links, and inbound email replies via webhook."
+description: "Submit and manage support tickets in Site Store Pro — customer ticket forms, 5 ticket statuses, admin console, AI response assistant, secure guest views, and inbound email webhooks."
 ---
 
-Site Store Pro includes a full helpdesk ticketing system — customers can open support requests from their dashboard or directly via `/tickets/create`, staff manage and reply through the admin console, and tokenized guest links let unauthenticated visitors track their tickets without logging in.
+Site Store Pro includes a built-in helpdesk ticketing system. Customers can submit requests from `/tickets/create`, track orders and tickets from `/dashboard`, or reply via email or tokenized guest links — while support staff manage queues, post replies, and use the AI Ticket Response Assistant from the admin console.
 
 ---
 
-## Customer Ticket Submission
+## Customer ticket submission
 
-### Creating a Ticket
+### Creating a ticket
 
-Customers navigate to `GET /tickets/create` to open a new support request. The submission form accepts:
+Customers open new support requests at `GET /tickets/create`. The submission form accepts:
 
-| Field | Details |
+| Field | Validation & Details |
 | --- | --- |
-| Subject | Short summary of the issue |
-| Category Tags | One or more category tags to classify the request |
-| Description | Full-text description of the problem or question |
-| File Attachments | Up to **5 MB** per attachment |
+| **Subject (`title`)** | Short summary of the issue |
+| **Description (`description`)** | Minimum **10 characters**; HTML tags are stripped on save |
+| **Attachments (`attachments[]`)** | Optional file uploads up to `SUPPORT_MAX_ATTACHMENT_KB` (default **`5120` KB / 5 MB** per file). Allowed extensions: `jpg`, `jpeg`, `png`, `gif`, `webp`, `pdf`, `txt`, `doc`, `docx` |
 
 <Tip>
-  File attachments are a great way to share screenshots, error logs, or order confirmation PDFs directly with support staff.
+  Customers can attach screenshots, invoices, or logs directly when opening or replying to a ticket.
 </Tip>
 
-### Viewing a Ticket Thread
+### Viewing a ticket thread and downloading attachments
 
-| Route | Access |
+| Route | Access & Security |
 | --- | --- |
-| `GET /tickets/{id}` | Authenticated ticket thread — requires the customer to be logged in |
-| `GET /tickets/view/{token}` | Tokenized guest access — works without authentication |
+| `GET /tickets/{id}` | Authenticated ticket thread for logged-in ticket owners |
+| `GET /tickets/view/{token}` | Tokenized public guest view — no account login required (see security rules below) |
+| `GET /tickets/{ticket}/attachments/{attachment}` | Authenticated attachment download — validates ticket ownership or staff permissions before streaming |
 
-The tokenized link (`/tickets/view/{token}`) is automatically included in every ticket confirmation and staff reply email. This gives unauthenticated customers — such as guest checkout buyers — secure read and reply access to their ticket thread without needing an account.
+### Public guest ticket view security (`GET /tickets/view/{token}`)
 
-<Info>
-  Tokenized links are cryptographically unique per ticket. Sharing the link gives the recipient full thread access, so treat them like a password.
-</Info>
+Every ticket confirmation and staff reply email includes a cryptographically unique tokenized link (`/tickets/view/{token}`) so guest shoppers can follow their thread without creating an account:
+
+- **Email verification match:** Before posting a guest reply, the visitor must enter an email address matching the ticket owner's email.
+- **Closed-ticket protection:** Replies are blocked on closed tickets (authenticated and guest reply endpoints reject replies on closed tickets with HTTP `403`).
+- **reCAPTCHA v3 protection:** Guest reply submissions validate reCAPTCHA v3 under the `ticket_reply` action.
+- **Attachment uploads:** Verified guest replies support the same file types and `SUPPORT_MAX_ATTACHMENT_KB` limit as authenticated replies.
 
 ---
 
-## Customer Dashboard
+## Ticket statuses
 
-Logged-in customers access all self-service tools from a single tab-switched workspace at `GET /dashboard`.
+Every support ticket uses one of **five status enum values**:
 
-### Dashboard Tabs
+| Enum Value | Display Label | Description |
+| --- | --- | --- |
+| `open` | **Open** | Newly submitted ticket awaiting staff triage |
+| `in_process` | **In Process** | Actively being investigated or worked on by staff |
+| `assigned` | **Assigned** | Assigned to a specific support agent |
+| `completed` | **Completed** | Issue resolved and awaiting confirmation or closure |
+| `closed` | **Closed** | Final locked state — blocks all further replies (`403`) |
+
+---
+
+## Customer dashboard and role redirects
+
+Logged-in customers manage orders, downloads, subscriptions, and tickets from `GET /dashboard`.
+
+### Role-based redirects on `/dashboard`
+
+| User Role | Destination on `/dashboard` |
+| --- | --- |
+| **Retail / Wholesale Customer** (`role_id` 1, 2) | Customer Dashboard (defaults to `?tab=orders`) |
+| **Admin & Order Processor** | Automatically redirected to `/admin/dashboard` |
+| **Ticket Manager** | Automatically redirected to `/admin/tickets` |
+| **Guest checkout user** | Directed through email verification to `/account/set-password` to claim their account |
+
+### Customer dashboard tabs
 
 | Tab | Route | Contents |
 | --- | --- | --- |
-| **Support Tickets** | `?tab=tickets` | View, filter, and track past and active ticket threads |
-| **Order History** | `?tab=orders` | Expandable row accordion with inline invoices |
-| **Digital Downloads** | `?tab=downloads` | Expiration dates, remaining download count, and secure download links |
+| **Order History** *(default)* | `?tab=orders` | Expandable order rows, inline invoices, and **self-service subscription cancellation** |
+| **Digital Downloads** | `?tab=downloads` | Expiration dates, remaining download counts, and secure download links (can be hidden storewide in `/admin/settings`) |
+| **Support Tickets** | `?tab=tickets` | Active and past support threads with direct links to create or reply (can be hidden storewide in `/admin/settings`) |
 
-### Admin & Agent Redirect
+---
+
+## Staff operations
+
+### Admin ticket console
+
+```http
+GET /admin/tickets
+```
+
+Manage the full storewide ticket queue, paginated at **25 tickets per page**:
+
+- **Search and status filter:** Search tickets and filter by any of the 5 statuses (`open`, `in_process`, `assigned`, `completed`, `closed`).
+- **Live counters and unassigned alert:** Displays live per-status ticket counts and an **unassigned non-closed tickets badge** to highlight unhandled requests.
+- **Per-ticket management (`GET /admin/tickets/{ticket}`):** Open any ticket to update its status, assign or reassign an agent, view attachments, and post staff replies.
+- **Admin-only deletion:** Only users with the **Admin** role can delete tickets. Deleting a ticket also permanently purges all associated file attachments from storage.
+
+### Agent queue and ticket manager reassignment
+
+```http
+GET /admin/assigned-tickets
+```
+
+Displays only tickets assigned to the currently authenticated support agent. When a **Ticket Manager** reassigns a ticket from `/admin/tickets/{ticket}` to a different agent, they are automatically redirected back to `/admin/assigned-tickets`.
+
+### AI ticket response assistant
+
+When `AI_PROVIDER` is configured in `.env`, the ticket detail view (`GET /admin/tickets/{ticket}`) displays an **AI Ticket Response Assistant** panel:
+
+1. Click the assistant trigger to analyze the ticket thread and draft a tailored support response.
+2. Review the suggested draft and click **Copy to Reply** to populate the staff reply box for editing before sending.
+
+---
+
+## Email notifications and closed-ticket rules
+
+Site Store Pro sends automated notifications to both **customers** and **assigned/support staff** for:
+
+- New ticket submissions (`ticket_submitted`)
+- New customer or staff replies (`ticket_reply`)
+- Ticket status updates (`ticket_status`)
 
 <Warning>
-  Admins and agents (roles 3, 4, and 5) who land on `/dashboard` are **automatically redirected** to `/admin/dashboard`. The customer dashboard is only visible to roles 1 and 2.
+  Once a ticket's status is set to `closed`, new customer and guest replies are rejected with HTTP `403`, and closed tickets do not trigger status notification emails.
 </Warning>
 
-### Conditional Navigation
-
-The public site header adapts based on the authenticated user's role:
-
-- **Customers (roles 1 & 2):** Public header with site logo, **Tickets**, **Orders**, and **Downloads** tabs, profile controls, and sign-out link.
-- **Admins & Staff (roles 3, 4 & 5):** Full backoffice administration sidebar — the public header is not shown.
-
 ---
 
-## Staff Operations
+## Email-based ticket replies and inbound webhook
 
-### Admin Ticket Console
+Customers can reply directly to support notification emails sent from a tokenized address such as:
 
-`GET /admin/tickets`
-
-The main ticket management interface for administrators. Features include:
-
-<CardGroup cols={2}>
-  <Card title="Search & Filter" icon="magnifying-glass">
-    Full-text search across all tickets with status and category filters.
-  </Card>
-
-  <Card title="Status Updates" icon="circle-check">
-    Update ticket status (open, pending, resolved, closed) in bulk or individually.
-  </Card>
-
-  <Card title="Agent Assignment" icon="user-check">
-    Assign tickets to specific support agents from a staff member dropdown.
-  </Card>
-
-  <Card title="Post Replies" icon="reply">
-    Write and send staff replies directly from the console, with attachment support.
-  </Card>
-</CardGroup>
-
-- **Pagination:** 25 tickets per page
-- **Delete:** Admins can permanently delete tickets from this view
-
-### Agent Queue
-
-`GET /admin/assigned-tickets`
-
-A focused view showing **only the tickets assigned to the currently authenticated agent**. This keeps agents' workloads clear without the noise of the full queue.
-
----
-
-## Email Notifications
-
-The system supports:
-
-- Ticket creation confirmations
-- Ticket status updates
-- New reply notifications
-- Email conversation threading
-
-Closed tickets do not send status notification emails.
-
----
-
-## Secure Ticket Links
-
-Customers can access tickets without logging in using secure token URLs.
-
-Example:
-
-```
-/tickets/view/{uuid-token}
-```
-
-These links allow customers to:
-
-- View ticket conversations
-- Reply securely
-
----
-
-## Email Based Ticket Replies
-
-Customers can reply directly through email.
-
-Example:
-
-```
+```text
 reply+{ticket-token}@yourdomain.com
 ```
 
-The system automatically:
+### Environment variables
 
-- Matches replies to tickets
-- Creates new replies
-- Maintains conversation history
-
-
-Supported providers:
-
-- Cloudflare Email Routing
-- Mailgun
-- Postmark
-
-
----
-
-# Ticket Email Configuration
-
-Default development mode:
+Configure outbound mail, reply routing, attachment limits, and webhook authentication in `.env`:
 
 ```env
-MAIL_MAILER=log
-```
-
-Emails will be written to:
-
-```
-storage/logs
-```
-
-For production configure:
-
-- SMTP
-- Mailgun
-- Postmark
-- Other Laravel mail providers
-
-
----
-
-# Email Reply Webhook
-
-Configure your provider to send:
-
-```
-POST /webhooks/inbound-email
-```
-
----
-
-All providers must include a header field called: X-Webhook-Secret
-This value must be set as .env variable: INBOUND_WEBHOOK_SECRET
-
----
-
-Supported payload formats:
-
-Generic JSON:
-
-```json
-{
-"from_email":"customer@example.com",
-"from_name":"Customer",
-"body":"Reply text"
-}
-```
-
-Mailgun:
-
-```
-recipient
-sender
-from
-body-plain
-```
-
-Postmark:
-
-```
-ToFull
-FromFull
-TextBody
-```
-
-Cloudflare
-
-```
-recipient
-raw
-```
-### Cloudflare Email Worker Setup
-
-If you are using Cloudflare Email Routing for inbound ticket replies, create an Email Worker that forwards incoming emails to the Laravel webhook endpoint.
-
-After creating the Email Worker, open the code editor and replace the worker code with the following.
-
-**Important:** Update these two values before deploying:
-
-1. Replace:
-
-```
-https://yourdomain.com/webhooks/inbound-email
-```
-
-with your actual Laravel webhook URL.
-
-If your app is installed in a subdirectory, include it:
-
-```
-https://yourdomain.com/folder-name/webhooks/inbound-email
-```
-
-2. Replace:
-
-```
-X-Webhook-Secret
-```
-
-with the same value configured in your Laravel `.env` file:
-
-```env
+MAIL_MAILER=smtp
+SUPPORT_REPLY_DOMAIN=yourdomain.com
+SUPPORT_MAX_ATTACHMENT_KB=5120
 INBOUND_WEBHOOK_SECRET=xxxxxx-xxxx-xxxx-xxxx-xxxxxxxx
 ```
 
-Cloudflare Email Worker:
+<Note>
+  For local development, set `MAIL_MAILER=log` to inspect outgoing emails in `storage/logs/laravel.log`.
+</Note>
+
+### Inbound email webhook endpoint
+
+Configure your inbound mail provider to POST incoming replies to:
+
+```http
+POST /webhooks/inbound-email
+```
+
+Every webhook request **must** include the `X-Webhook-Secret` header matching `INBOUND_WEBHOOK_SECRET`. Requests with a missing or mismatched secret are rejected with **HTTP `403`**.
+
+Site Store Pro automatically strips quoted reply history and supports **three provider formats**:
+
+| Provider | Payload Fields | Parsing Notes |
+| --- | --- | --- |
+| **Mailgun** | `recipient`, `sender`, `from`, `body-plain` | Parses plain-text body and strips quoted history |
+| **Postmark** | `ToFull`, `FromFull`, `TextBody` | Parses JSON payload fields and strips quoted history |
+| **Cloudflare Email Routing** | `recipient`, `raw` | Parses full RFC822 MIME payload via `zbateson/mail-mime-parser` with quoted-reply stripping |
+
+### Cloudflare Email Worker setup
+
+When using Cloudflare Email Routing, deploy an Email Worker that forwards incoming RFC822 messages to your webhook endpoint. Update your webhook URL (including any subdirectory path) and `X-Webhook-Secret` before deploying:
 
 ```javascript
 export default {
@@ -278,7 +179,6 @@ export default {
 
   async email(message, env, ctx) {
     try {
-
       // Entire RFC822 message
       const rawEmail = await new Response(message.raw).text();
 
@@ -301,65 +201,33 @@ export default {
 
       if (!response.ok) {
         const text = await response.text();
-
-        console.error(
-          `Laravel returned ${response.status}: ${text}`
-        );
-
-        throw new Error(
-          `Webhook failed (${response.status})`
-        );
+        console.error(`Laravel returned ${response.status}: ${text}`);
+        throw new Error(`Webhook failed (${response.status})`);
       }
 
       console.log("Inbound email successfully forwarded.");
-
     } catch (err) {
-
-      console.error(
-        "Cloudflare Email Worker Error:",
-        err.stack || err.message
-      );
-
+      console.error("Cloudflare Email Worker Error:", err.stack || err.message);
       throw err;
     }
   }
 };
 ```
 
-After saving the worker:
+After deploying the worker, bind it as the destination for your `SUPPORT_REPLY_DOMAIN` catch-all or `reply+*` routing rule in Cloudflare **Email Routing** and send a test reply.
 
-1. Click **Deploy**
-2. Return to **Email Routing**
-3. Add the worker as the destination for your support reply domain
-4. Send a test email to verify the Laravel ticket reply is created
 ---
 
-# Ticket Attachment File Upload Configuration to CDN (S3 | Cloudfront)
+## CDN attachment storage (S3 / CloudFront)
 
-Set `s3` as the filesystem (upload destination) in `.env`:
+To store ticket attachments on Amazon S3 and serve them through CloudFront, update `.env`:
 
 ```env
 FILESYSTEM_DISK=s3
-```
-
-Enter your S3 bucket credentials in `.env`:
-
-```env
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_DEFAULT_REGION=us-east-1
 AWS_BUCKET=
 AWS_USE_PATH_STYLE_ENDPOINT=false
-```
-
-Enter the URL to your S3 bucket or CloudFront distribution domain in `.env` under:
-
-```env
 CDN_URL=https://abc123456.cloudfront.net
 ```
-
----
-
-<Tip>
-  Configure the reply-to domain in your DNS and mail provider settings to match `reply+*@yourdomain.com` so all tokenized reply addresses are routed correctly.
-</Tip>

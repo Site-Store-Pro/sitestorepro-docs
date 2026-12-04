@@ -1,116 +1,148 @@
 ---
 title: "Knowledge Base Articles, Categories, and AI Article Writer"
 sidebarTitle: "Knowledge Base"
-description: "Manage Site Store Pro knowledge base articles — organize by category, collect helpful ratings, and write faster with the built-in OpenAI article writer."
+description: "Manage Site Store Pro knowledge base articles and categories — public search, helpfulness scoring, OpenAI gpt-5-mini article rewriter, and multilingual translations."
 ---
 
-Site Store Pro includes a built-in knowledge base that lets you publish self-service help articles for customers. Articles are organized into categories, searchable from a public landing page, and rated with helpful/not-helpful votes. An AI-powered article writer — backed by OpenAI — lets you draft articles in seconds.
-
----
-
-## Public Knowledge Base
-
-### KB Landing Page
-
-`GET /kb`
-
-The public knowledge base landing page presents:
-
-- **Category structure** — articles grouped and browsable by category
-- **Search** — full-text search across all published articles
-- **Helpfulness ratings** — visitors can upvote or downvote each article to signal whether it solved their problem
-
-<Tip>
-  Helpfulness ratings feed back into the admin panel so you can identify articles that need improvement.
-</Tip>
-
-### Individual KB Article
-
-`GET /kb/{seo_link}`
-
-Each article is served at its unique SEO-friendly slug. Articles are rendered with full HTML formatting from the TinyMCE editor, including images, tables, code blocks, and embedded media.
+Site Store Pro includes a self-service knowledge base for publishing help articles organized by category. Customers can browse top-rated guides, search articles with URL-synced queries, and submit helpfulness ratings, while administrators manage content, refine drafts with the OpenAI-powered AI Article Writer, and publish multilingual translations.
 
 ---
 
-## Admin Knowledge Base Management
+## Public knowledge base
 
-### Article Manager
+### KB landing page
 
-`GET /admin/kb`
+```http
+GET /kb
+```
 
-The article management console lets administrators:
+The public landing page displays:
 
-<CardGroup cols={2}>
-  <Card title="Create Articles" icon="pen-to-square">
-    Draft new articles using the TinyMCE rich-text editor with full HTML support.
-  </Card>
+- **Top-rated articles:** Highlights your highest-scoring help articles based on `kb_rating`.
+- **Categories with ordered active articles:** Displays every active category alongside its published articles ordered by `sort_order`.
+- **URL-synced search (`?search=`):** Filters published articles and reflects the search term directly in the URL query string (`GET /kb?search=shipping`) so search results can be shared or bookmarked.
 
-  <Card title="Edit & Delete" icon="trash">
-    Full CRUD operations — update content, change categories, and remove outdated articles.
-  </Card>
+### Individual KB article
 
-  <Card title="Sort Orders" icon="arrow-up-arrow-down">
-    Drag-and-drop or manual sort ordering controls the display sequence on the public KB.
-  </Card>
+```http
+GET /kb/{seo_link}
+```
 
-  <Card title="Draft States" icon="file-circle-question">
-    Save articles as drafts and publish when ready — drafts are hidden from the public KB.
-  </Card>
-</CardGroup>
-
-### Category Editor
-
-`GET /admin/kb/categories`
-
-Organize your knowledge base with a dedicated category editor. Categories appear as browsable groupings on the public `/kb` landing page.
-
-| Field | Details |
-| --- | --- |
-| Category Name | Display name shown to visitors |
-| Sort Order | Controls the sequence categories appear in |
-| Articles | Articles are assigned to a category during article creation or editing |
+Renders the full TinyMCE HTML article content, optional publication date (`show_date`), category context, and the helpfulness voting widget at the bottom of the page.
 
 ---
 
-## AI Article Writer
-
-Site Store Pro includes an AI-powered article writer that can generate a full draft article from a prompt or topic title in seconds.
+## Admin knowledge base management
 
 <Info>
-  The AI Article Writer requires a valid `OPENAI_API_KEY` in your `.env` file. Without this key, the AI writer button will not appear in the admin editor.
+  All Knowledge Base administration routes are restricted to the **Admin** role.
 </Info>
 
-### Setup
+### Admin routes
 
-Add your OpenAI API key to your `.env` file:
+| Action | Route |
+| --- | --- |
+| **Article Index** | `GET /admin/kb` |
+| **Create Article** | `GET /admin/kb/create` |
+| **Edit Article** | `GET /admin/kb/{article}/edit` |
+| **Category Manager** | `GET /admin/kb/categories` |
 
-```ini
+### Article index (`/admin/kb`)
+
+Browse and manage all knowledge base articles, paginated at **25 per page**:
+
+- **Search and filters:** Search articles by title/content and filter by category or active/draft status.
+- **Summary counts:** Live totals for published and draft articles.
+- **Quick active toggle:** Publish or unpublish an article directly from the index table without opening the full editor.
+
+### Article fields
+
+| Field | Purpose |
+| --- | --- |
+| `title` | Article headline displayed on `/kb` and the article page |
+| `seo_link` | Unique URL slug served at `/kb/{seo_link}` |
+| `meta_description` | SEO meta description rendered in `<meta name="description">` |
+| `category_id` | Assigned knowledge base category |
+| `article_content` | Rich HTML body edited via TinyMCE |
+| `article_active` | Active/published toggle (`1` = visible publicly, `0` = hidden draft) |
+| `show_date` | Toggles whether the article publication/updated date appears publicly |
+| `sort_order` | Numeric display ordering within the assigned category |
+| `kb_rating` | Signed integer net helpfulness score (directly editable by admins) |
+
+### Category manager (`/admin/kb/categories`)
+
+Create, edit, reorder, and delete knowledge base categories:
+
+| Field | Purpose |
+| --- | --- |
+| `name` | Public category display name |
+| `slug` | URL-safe category slug |
+| `description` | Short summary describing the category |
+| `sort_order` | Display sequence on the `/kb` landing page |
+| **Article counts** | Live count of articles assigned to each category |
+
+---
+
+## AI article writer
+
+Site Store Pro includes an OpenAI-powered **AI Article Writer** built into the KB article editor to rewrite, polish, and optimize existing drafts for clarity and SEO.
+
+<Info>
+  Set a valid `OPENAI_API_KEY` in `.env` to enable the AI Article Writer in the admin editor.
+</Info>
+
+```env
 OPENAI_API_KEY=sk-...your-key-here...
 ```
 
-### Using the AI Writer
+### How it works
 
-1. Navigate to `GET /admin/kb` and click **New Article** (or open an existing article to edit).
-2. Enter a title or topic prompt in the article subject field.
-3. Click the **AI Write** button in the editor toolbar.
-4. The system sends your prompt to the OpenAI API and inserts the generated content directly into the TinyMCE editor.
-5. Review and edit the draft before publishing.
+<Steps>
+  <Step title="Enter initial draft content">
+    Open `/admin/kb/create` or `/admin/kb/{article}/edit` and write or paste **existing content** into the TinyMCE editor first — the AI Article Writer requires draft text in the editor before running.
+  </Step>
+  <Step title="Customize the AI prompt (optional)">
+    Adjust the editable AI instruction prompt if needed. By default, it instructs the model to produce a concise, SEO-friendly rewrite of your draft.
+  </Step>
+  <Step title="Run the rewrite (`gpt-5-mini`)">
+    Trigger the AI writer. Site Store Pro calls OpenAI **`gpt-5-mini`** (non-streaming structured JSON response) and formats the returned structured output into clean HTML inside a dedicated **review box** alongside the editor rather than overwriting TinyMCE directly.
+  </Step>
+  <Step title="Review and copy into the editor">
+    Inspect the formatted HTML suggestion in the review box and click **Copy** to paste the approved version into your article editor.
+  </Step>
+</Steps>
 
 <Warning>
-  AI-generated content should always be reviewed by a human before publishing. The AI writer accelerates drafting but is not a substitute for editorial review.
+  Always review AI-rewritten instructions, product names, and URLs before publishing your article.
 </Warning>
-
-### How It Works
-
-The AI writer sends a structured prompt to the OpenAI completions API and streams the generated response directly into the TinyMCE editor field. No additional packages or configuration are required beyond setting the `OPENAI_API_KEY` environment variable.
 
 ---
 
-## Helpfulness Ratings
+## Helpfulness ratings
 
-Each public KB article displays an upvote/downvote widget at the bottom:
+Each public KB article renders a **Helpful / Not Helpful** voting bar at the bottom:
 
-- **👍 Helpful** — increments the article's helpful vote counter
-- **👎 Not Helpful** — increments the not-helpful counter
+- **Single signed integer score (`kb_rating`):** Voting **Helpful** adds `+1` to `kb_rating`; voting **Not Helpful** subtracts `1` (`-1`).
+- **Session vote lock:** Each visitor's vote is locked per article in their session using the key `kb_voted_{id}` to prevent repeat voting within the same browsing session.
+- **Admin control:** You can inspect and manually edit `kb_rating` directly on the article edit form (`/admin/kb/{article}/edit`).
 
-Ratings are stored per-article and visible in the admin article list so you can prioritize improving low-rated content. Ratings are anonymous — no account is required to vote.
+---
+
+## Multilingual translations
+
+Site Store Pro supports full localization for both Knowledge Base articles and categories across your store's enabled languages:
+
+### KB article translations
+
+Translatable fields: **`title`**, **`article_content`**, and **`meta_description`**.
+
+- **Manual editing:** Edit localized fields directly inside the article's translation panel.
+- **Inline AI translation:** Translate individual language tabs on demand directly in the editor.
+- **Queued background translation job:** Dispatch bulk/background translation jobs when localizing long articles across multiple languages without blocking the browser.
+
+### KB category translations
+
+Translatable fields: **`name`** and **`description`**.
+
+- **Manual editing:** Enter localized category names and descriptions per language in `/admin/kb/categories`.
+- **Inline AI translation:** Automatically translate category labels and summaries inline with one click.

@@ -1,0 +1,103 @@
+---
+title: "FAQs & Testimonials Manager"
+sidebarTitle: "FAQs & Testimonials"
+description: "Manage database-driven FAQ accordions and customer testimonials in Site Store Pro using [plugin:faqs-2026] and [plugin:testimonials-2026] with drag-and-drop sorting and AI translations."
+---
+
+Site Store Pro includes dedicated admin workspaces for managing **FAQs** and **Testimonials**, each backed by a built-in display plugin shortcode and multi-language translation tools.
+
+<Warning>
+  Both `/admin/faqs` and `/admin/testimonials` are restricted to **Admin accounts** only.
+</Warning>
+
+---
+
+## FAQs Manager
+
+Manage frequently asked questions at **`GET /admin/faqs`**.
+
+### Admin features
+
+- **Question & Answer CRUD:** Create, edit, and delete FAQ entries directly in the admin panel.
+- **Active toggle:** Enable or disable individual FAQ items without deleting them.
+- **Live search:** Filter questions and answers quickly as your FAQ list grows.
+- **SortableJS drag-and-drop ordering:** Reorder FAQ items visually by dragging rows into the exact display order you want.
+- **Multilingual translations:** Localize questions and answers with **inline AI translation**, **queued single-language translation**, or **Translate All** across active languages.
+
+### Shortcode: `[plugin:faqs-2026]`
+
+Embed your FAQ accordion on any CMS page, sidebar, header/footer block, or product description:
+
+```text
+[plugin:faqs-2026]
+```
+
+#### Supported parameters
+
+| Parameter | Alias | Description |
+| --- | --- | --- |
+| `header` | `header_title` | Custom section heading displayed above the FAQ accordion |
+| `show_header` | — | Toggle visibility of the FAQ header (`true`/`false` or `on`/`off`) |
+| `open_first` | — | Automatically expands the first FAQ item on initial page load |
+| `allow_multiple` | `multiple` | Allows multiple FAQ items to remain open simultaneously instead of auto-collapsing |
+| `max` | `max_items` | Limits the maximum number of active FAQs displayed |
+| `custom_css` | — | Inline scoped CSS customizations for the FAQ block |
+
+**Example:**
+
+```text
+[plugin:faqs-2026 header="Frequently Asked Questions" show_header=true open_first=true allow_multiple=false max=10]
+```
+
+---
+
+## Testimonials Manager
+
+Manage customer reviews and social proof at **`GET /admin/testimonials`**.
+
+### Admin features
+
+- **Search & status filter:** Filter testimonials by keyword and by status (`all`, `active`, or `inactive`).
+- **Pagination:** Lists **15 testimonials per page** for fast browsing on large stores.
+- **Sort ordering:** Control display order via `sort_order`.
+- **Multilingual translations:** Translate `author_name`, `author_title`, `content`, and `company_name` manually or with **inline AI translation**.
+
+### Testimonial fields
+
+| Field | Description |
+| --- | --- |
+| `author_name` | Customer or reviewer's name |
+| `author_title` | Role or title (for example, `Operations Director`) |
+| `content` | Testimonial quote body |
+| `avatar_image` / `avatar_file` | External avatar URL (`avatar_image`) **or** direct image upload (`avatar_file`, max **4 MB**, stored in `uploads/testimonials`) |
+| `rating` | Star rating from `1` to `5` |
+| `company_name` | Customer's company or organization name |
+| `company_link` | Optional URL linking the company name |
+| `is_active` | Active/inactive visibility toggle |
+| `sort_order` | Numeric ordering weight |
+
+### Shortcode: `[plugin:testimonials-2026]`
+
+Embed testimonials as an interactive slider or responsive multi-column grid:
+
+```text
+[plugin:testimonials-2026 display=slider max=6 cols=3 rating=on quote_icon=quote-left]
+```
+
+#### Supported parameters
+
+| Parameter | Values / default | Description |
+| --- | --- | --- |
+| `display` | `slider` \| `list` | Renders either a carousel slider or a static grid/list |
+| `max` | Integer (default `6`) | Maximum number of active testimonials to render |
+| `cols` | `1`–`4` (default `3`) | Number of columns displayed on desktop |
+| `header` | Text string | Optional heading rendered above the testimonials section |
+| `quote_icon` | `quote-left` \| `double-quote` \| `none` | Decorative quote icon style |
+| `rating` | `on` \| `off` | Shows or hides star ratings |
+| `custom_css` | CSS string | Optional custom CSS rules for the testimonials container |
+
+**Example:**
+
+```text
+[plugin:testimonials-2026 display=list max=8 cols=4 header="What Our Customers Say" quote_icon=double-quote rating=on]
+```

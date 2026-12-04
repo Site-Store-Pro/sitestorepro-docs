@@ -1,14 +1,14 @@
 ---
 title: "Install and Configure Site Store Pro"
 sidebarTitle: "Installation"
-description: "Set up Site Store Pro with PHP 8.3+, configure your database and environment, run migrations, seed default data, compile assets, and add optional payment SDKs."
+description: "Set up Site Store Pro with PHP 8.3+, configure your database, SSL/TLS, and environment variables, run migrations, seed default data, and compile frontend assets."
 ---
 
-This guide walks you through a complete Site Store Pro installation — from meeting server requirements and configuring your environment to running database migrations, seeding demo data, compiling frontend assets, and enabling optional payment provider SDKs. Follow the steps in order for the smoothest setup experience.
+This guide walks you through a complete Site Store Pro installation — from meeting server requirements and configuring your environment to running database migrations, seeding demo data, and compiling frontend assets. Follow the steps in order for the smoothest setup experience.
 
 ## Requirements
 
-Before you begin, make sure your local environment meets the following requirements:
+Before you begin, make sure your local or server environment meets the following requirements:
 
 <CardGroup cols={2}>
   <Card title="PHP 8.3+" icon="php">
@@ -24,17 +24,17 @@ Before you begin, make sure your local environment meets the following requireme
   </Card>
 
   <Card title="Database" icon="database">
-    MySQL / MariaDB / Amazon RDS. MySQL 8\+ or MariaDB 10.6\+ is preferred.
+    MySQL / MariaDB / Amazon RDS. MySQL 8+ or MariaDB 10.6+ is preferred.
   </Card>
 </CardGroup>
 
 <Note>
-  The `phpoffice/phpspreadsheet` package is required if you plan to use the bulk CSV/spreadsheet product import feature. It is not bundled by default — see [step 9](#optional-install-bulk-excel-file-import-support) below.
+  All core integration packages — including `stripe/stripe-php`, `paddlehq/paddle-php-sdk`, `phpoffice/phpspreadsheet` (bulk Excel/CSV import & export), `laravel/socialite`, `league/flysystem-aws-s3-v3`, `openai-php/client`, and `zbateson/mail-mime-parser` — are **already bundled in `composer.json`** and installed automatically when you run `composer install`.
 </Note>
 
 ---
 
-## Installation Steps
+## Installation steps
 
 <Steps>
   <Step title="Clone the Repository">
@@ -60,6 +60,8 @@ Before you begin, make sure your local environment meets the following requireme
     ```
 
     </CodeGroup>
+
+    This automatically installs the bundled Stripe SDK, Paddle SDK, PhpSpreadsheet, Laravel Socialite, AWS S3 Flysystem adapter, OpenAI PHP client, and MIME email parser.
   </Step>
 
   <Step title="Configure Your Environment">
@@ -70,16 +72,15 @@ Before you begin, make sure your local environment meets the following requireme
     php artisan key:generate
     ```
 
-    Open the newly created `.env` file and update the database configuration to match your db setup and install URL (both APP_URL and ASSET_URL should reflect be the same URL value) and your install's subdirectory (if applicable);
+    Open the newly created `.env` file and update the database configuration to match your database setup, install URL (both `APP_URL` and `ASSET_URL` should reflect the same URL value), and your install's subdirectory (if applicable):
 
-  ```env
-  APP_NAME="Your Online Store Name"
-  APP_URL=http://localhost
-  ASSET_URL=http://localhost
+    ```env
+    APP_NAME="Your Online Store Name"
+    APP_URL=http://localhost
+    ASSET_URL=http://localhost
 
-  LIVEWIRE_SUBDIRECTORY=
-  # example /sub-dir-name
-
+    LIVEWIRE_SUBDIRECTORY=
+    # example /sub-dir-name
 
     DB_CONNECTION=mysql
     DB_HOST=127.0.0.1
@@ -87,6 +88,54 @@ Before you begin, make sure your local environment meets the following requireme
     DB_DATABASE=your_database_name
     DB_USERNAME=your_db_user
     DB_PASSWORD=your_db_password
+    ```
+
+    #### Database SSL/TLS (Amazon RDS & Managed MySQL/MariaDB)
+
+    If your database requires encrypted TLS connections (such as Amazon RDS, Aurora, or managed MySQL/MariaDB), configure the SSL variables read by `config/database.php`:
+
+    ```env
+    DB_SSL_CA=/etc/ssl/certs/rds-combined-ca-bundle.pem
+    DB_SSL_CERT=
+    DB_SSL_KEY=
+    DB_SSL_CIPHER=
+    DB_SSL_VERIFY=true
+    ```
+
+    #### Optional Integration Environment Variables
+
+    Configure any additional services you plan to use in `.env`:
+
+    ```env
+    # CDN base URL (e.g., AWS CloudFront)
+    CDN_URL=
+
+    # AI Providers & OpenAI Auto-Translation
+    AI_PROVIDER=
+    AI_PROVIDER_API_KEY=
+    AI_PROVIDER_ACCOUNT_ID=
+    OPENAI_API_KEY=
+
+    # Inbound Support Ticket Email Replies
+    SUPPORT_REPLY_DOMAIN="example.com"
+    SUPPORT_MAX_ATTACHMENT_KB=5120
+    INBOUND_WEBHOOK_SECRET=
+
+    # Inventory Sync Webhook
+    INVENTORY_WEBHOOK_SECRET=
+
+    # Google reCAPTCHA v3
+    RECAPTCHA_SITE_KEY=
+    RECAPTCHA_SECRET_KEY=
+    RECAPTCHA_THRESHOLD=0.5
+
+    # Social Login (Google, Facebook, GitHub)
+    GOOGLE_CLIENT_ID=
+    GOOGLE_CLIENT_SECRET=
+    FACEBOOK_CLIENT_ID=
+    FACEBOOK_CLIENT_SECRET=
+    GITHUB_CLIENT_ID=
+    GITHUB_CLIENT_SECRET=
     ```
   </Step>
 
@@ -129,15 +178,15 @@ Before you begin, make sure your local environment meets the following requireme
     php artisan migrate:fresh --seed
     ```
 
-    The seeder creates all default roles, a home page, common cms pages such as privacy, about us, contact us, an admin account, and sample configuration. A fresh install typically completes in under a minute.
+    The seeder creates all default roles, a home page, common CMS pages such as Privacy, About Us, and Contact Us, an admin account, and default configuration. A fresh install typically completes in under a minute.
 
     <Warning>
       `migrate:fresh` will **drop all existing tables** and rebuild from scratch. Never run this command on a production database or any database containing data you need to keep.
     </Warning>
   </Step>
 
-  <Step title="(Optional) Load Developer QA Seed Data">
-    If you want to install a demo storefront with sample (training) data:
+  <Step title="(Optional) Load Demo Store Seed Data">
+    If you want to install a demo storefront populated with sample catalog and CMS data:
 
     ```bash
     php artisan db:seed --class=DemoStoreSeeder
@@ -165,36 +214,10 @@ Before you begin, make sure your local environment meets the following requireme
     </Tabs>
   </Step>
 
-  <Step title="(Optional) Install Payment SDK Dependencies">
-    Site Store Pro supports Stripe, Paddle (and Paypal) as BUILT-IN (default) payment providers. 
+  <Step title="Configure Payment Processor Credentials">
+    Site Store Pro supports **Stripe**, **Paddle**, and **PayPal** as built-in payment providers. Both `stripe/stripe-php` and `paddlehq/paddle-php-sdk` are already included in `composer.json` and installed by `composer install`.
 
-    <CodeGroup>
-
-    ```bash Stripe Only
-    composer require stripe/stripe-php
-    ```
-
-    ```bash Paddle Only
-    composer require paddlehq/paddle-php-sdk
-    ```
-
-    ```bash Both Stripe and Paddle
-    composer require stripe/stripe-php paddlehq/paddle-php-sdk
-    ```
-
-    </CodeGroup>
-
-    <Note>
-      Payment provider credentials (API keys, webhook secrets, etc.) are configured via your `.env` file after the respective SDK is installed. Refer to the Payment Configuration guide for full setup instructions.
-    </Note>
-  </Step>
-
-  <Step title="(Optional) Install Bulk Excel File Import Support">
-    To enable bulk product import and export via Excel spreadsheet files, install the `phpoffice/phpspreadsheet` package:
-
-    ```bash
-    composer require phpoffice/phpspreadsheet
-    ```
+    Add your provider API keys and webhook secrets to `.env` and activate your preferred processor in **Admin → Checkout → Processors**. Refer to the [Production Checklist](/configuration/production-checklist) for full live setup instructions.
   </Step>
 
   <Step title="Create the Storage Symlink">
@@ -212,7 +235,7 @@ Before you begin, make sure your local environment meets the following requireme
 
 ---
 
-## Default Admin Login
+## Default admin login
 
 After running migrations and seeding, your Site Store Pro installation includes a default administrator account:
 
@@ -225,23 +248,23 @@ After running migrations and seeding, your Site Store Pro installation includes 
 </Card>
 
 <Warning>
-  Change the default admin password immediately after your first login, especially before deploying to any publicly accessible environment. To Change The Temporary (Default) Password: Click on Top Right Green Dot (Next To Light/Dark Mode Icon) Then Click On 'My Profile' (Update Password Section Is On Middle Of Page)
+  Change the default admin password immediately after your first login, especially before deploying to any publicly accessible environment. To change the temporary password, click the top-right green dot (next to the light/dark mode icon), click **My Profile**, and update your password in the **Update Password** section.
 </Warning>
 
 ---
 
-## Quick Reference
+## Quick reference
 
 <Accordion title="Full Installation Command Sequence (AWS EC2 / ECS / Linux)">
   ```bash
   # 1. Clone and enter the project
   git clone https://github.com/Site-Store-Pro/laravel-ecommerce [your-install-name]
   cd [your-install-name]
-  
-  # 2. Install dependencies
+
+  # 2. Install dependencies (includes Stripe, Paddle, PhpSpreadsheet, Socialite, S3, OpenAI)
   composer install
   npm install
-  
+
   # 3. Environment setup
   cp .env.example .env
   php artisan key:generate
@@ -250,13 +273,13 @@ After running migrations and seeding, your Site Store Pro installation includes 
   mkdir -p storage/framework/{cache/data,sessions,views,testing} storage/logs bootstrap/cache
   sudo chown -R ec2-user:apache storage bootstrap/cache
   sudo chmod -R 2775 storage bootstrap/cache
-  
+
   # 5. Run migrations and seed
   php artisan migrate:fresh --seed
-  
+
   # 6. Compile assets
   npm run build
-  
+
   # 7. Create storage symlink
   php artisan storage:link
   ```
@@ -266,32 +289,23 @@ After running migrations and seeding, your Site Store Pro installation includes 
   ```bash
   # Demo Store Seeding
   php artisan db:seed --class=DemoStoreSeeder
-  
-  # Stripe payment SDK
-  composer require stripe/stripe-php
-  
-  # Paddle payment SDK
-  composer require paddlehq/paddle-php-sdk
-  
-  # Bulk import support
-  composer require phpoffice/phpspreadsheet
 
-  # Redis support (pure PHP driver)
+  # Redis support (pure PHP driver, if ext-redis is not installed)
   composer require predis/predis
   ```
 </Accordion>
 
 ---
 
-# Local Docker Development Setup Guide
+# Local Docker development setup guide
 
 This guide details how to set up and run the Site Store Pro Laravel eCommerce application locally in an isolated multi-container environment using Docker.
 
 ---
 
-## Step 1: Install System Prerequisites
+## Step 1: Install system prerequisites
 
-### For Windows Users
+### For Windows users
 Docker requires Windows Subsystem for Linux (WSL 2) to run efficiently.
 1. Open PowerShell as an Administrator and execute:
    ```bash
@@ -301,7 +315,7 @@ Docker requires Windows Subsystem for Linux (WSL 2) to run efficiently.
 3. Download and install Docker Desktop for Windows.
 4. During installation, verify that the "Use WSL 2 instead of Hyper-V" setting is enabled.
 
-### For macOS Users
+### For macOS users
 Docker runs natively via the macOS Hypervisor framework.
 1. Download the correct version of Docker Desktop for Mac:
    * Mac with Apple Silicon (M1, M2, M3, M4 chips)
@@ -311,7 +325,7 @@ Docker runs natively via the macOS Hypervisor framework.
 
 ---
 
-## Step 2: Prepare Your Local Repository
+## Step 2: Prepare your local repository
 
 1. Open your terminal (PowerShell on Windows, or Terminal on macOS) and clone the application:
    ```bash
@@ -329,7 +343,7 @@ Docker runs natively via the macOS Hypervisor framework.
 
 ---
 
-## Step 3: Add the Configuration Files
+## Step 3: Add the configuration files
 
 Create the following three files in your project root folder:
 
@@ -351,7 +365,7 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install zip pdo_mysql bcmath gd intl
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY composer.json ./
-COPY composer.loc[k] ./ 
+COPY composer.loc[k] ./
 RUN composer install --no-interaction --optimize-autoloader --no-dev --no-scripts --ignore-platform-reqs
 COPY . .
 
@@ -483,12 +497,12 @@ server {
 
 ---
 
-## Step 4: Configure Your Local `.env`
+## Step 4: Configure your local `.env`
 
 Open your local `.env` file and verify that the core connection strings map correctly to Docker's internal container routing network.
 
-### CRITICAL SECURITY WARNING
-The values listed below (such as `sitestore_db`, `root_password`, and `user_password`) match the default variables provided in the `docker-compose.yml` file. **These configurations are provided for local development example purposes only.** 
+### Critical security warning
+The values listed below (such as `sitestore_db`, `root_password`, and `user_password`) match the default variables provided in the `docker-compose.yml` file. **These configurations are provided for local development example purposes only.**
 
 You must change these credentials to unique, secure strings for your specific install. Never use these default passwords in a production environment or any public-facing server.
 
@@ -515,7 +529,7 @@ QUEUE_CONNECTION=redis
 
 ---
 
-## Step 5: Start and Seed the Architecture
+## Step 5: Start and seed the architecture
 
 1. Verify that your Docker Desktop software dashboard status icon shows that the engine is active and running.
 2. Clear out any stale, broken, or cached Docker build layers to guarantee a fresh initialization:
@@ -526,17 +540,17 @@ QUEUE_CONNECTION=redis
    ```bash
    docker compose up -d --build
    ```
-4. Install `predis` package inside the container (enables Redis caching, sessions, and queue support without requiring native PHP C-extensions):
+4. Install the `predis` package inside the container (enables Redis caching, sessions, and queue support without requiring native PHP C-extensions):
    ```bash
    docker compose exec app composer require predis/predis
    ```
-5. Run the application core encryption algorithms and core database schemas:
+5. Run the application key generator and core database migrations:
    ```bash
    docker compose exec app php artisan key:generate
    docker compose exec app php artisan migrate --seed
    ```
-6. **(Optional) Load Developer QA Seed Data**  
-   If you want to install a demo storefront populated with sample products, variants, categories, brands, testimonials, slideshows, digital downloads, and 24 sample product reviews, execute the target class seeder inside the running container:
+6. **(Optional) Load Demo Store Seed Data**  
+   If you want to install a demo storefront populated with sample products, variants, categories, brands, inventory records, cross-sells, quantity discounts, custom fields, testimonials, and slideshows, execute the target class seeder inside the running container:
    ```bash
    docker compose exec app php artisan db:seed --class=DemoStoreSeeder
    ```
@@ -544,27 +558,27 @@ QUEUE_CONNECTION=redis
 
 ---
 
-## Step 6: Default Admin Login
+## Step 6: Default admin login
 
 After running migrations and seeding, your Site Store Pro installation includes a default administrator account for initial access:
 
 | Field | Value |
-|---|---|
+| --- | --- |
 | **URL** | `http://localhost:8000/admin` |
 | **Email** | `admin@support.local` |
 | **Password** | `SampleUser12345#` |
 
 ### Warning
-Change the default admin password immediately after your first login, especially before deploying to any publicly accessible or staging environment. 
+Change the default admin password immediately after your first login, especially before deploying to any publicly accessible or staging environment.
 
 To change the temporary password:
 1. Navigate to the admin dashboard panels.
 2. Click on the **Top Right Green Dot** (positioned next to the Light/Dark Mode toggle icon).
-3. Click on **'My Profile'** from the dropdown menu to set a secure password.
+3. Click **My Profile** from the dropdown menu to set a secure password.
 
 ---
 
-## Step 7: Environment Lifecycle Commands
+## Step 7: Environment lifecycle commands
 
 * **Stop the environment (preserves data):** `docker compose down`
 * **Wipe the database volume to start fresh:** `docker compose down -v`
@@ -572,12 +586,12 @@ To change the temporary password:
 
 ---
 
-## Server Configuration & Troubleshooting
+## Server configuration & troubleshooting
 
-### 1. Directory Permissions & `tempnam()` Errors
+### 1. Directory permissions & `tempnam()` errors
 
 If you see the following notice or exception:
-```
+```text
 tempnam(): file created in the system's temporary directory
 ```
 This error occurs when PHP attempts to create temporary compiled Blade view files in `storage/framework/views` (or session/cache files) and finds that the directory either **does not exist** or is **not writable** by the web server process.
@@ -619,14 +633,14 @@ This error occurs when PHP attempts to create temporary compiled Blade view file
 
 ---
 
-### 2. Redis Configuration & "Class Redis not found"
+### 2. Redis configuration & "Class Redis not found"
 
 Laravel defaults to the **`phpredis`** connector (`PhpRedisConnector`), which requires the native PHP C-extension (`ext-redis`). If your server or Docker container does not have this extension enabled, switching to Redis for caching and sessions will result in:
-```
+```text
 Class "Redis" not found (PhpRedisConnector.php:82)
 ```
 
-#### Recommended Fix: Use `predis` (Pure PHP Driver)
+#### Recommended fix: Use `predis` (pure PHP driver)
 `predis` runs entirely in userland PHP and requires no external `.dll` or `.so` extensions:
 
 1. **Install `predis`:**
@@ -654,9 +668,9 @@ Class "Redis" not found (PhpRedisConnector.php:82)
    docker compose exec app php artisan config:clear
    ```
 
-#### Alternative: Enable Native `phpredis` C-Extension
+#### Alternative: Enable native `phpredis` C-extension
 If you prefer the native C-extension:
-- **Windows**: Add `extension=php_redis.dll` (or `extension=redis`) to `php.ini` and restart web server.
+- **Windows**: Add `extension=php_redis.dll` (or `extension=redis`) to `php.ini` and restart your web server.
 - **Linux (Amazon Linux / RHEL)**: Install via `sudo pecl install redis` or `sudo dnf install php-pecl-redis`.
 - **Linux (Ubuntu / Debian)**: Install via `sudo apt-get install php-redis`.
 - **Set `.env`**: `REDIS_CLIENT=phpredis`.

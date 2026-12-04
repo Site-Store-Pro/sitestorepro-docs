@@ -59,7 +59,8 @@
               "admin/orders-refunds",
               "admin/discounts-engine",
               "admin/shipping-tax",
-              "admin/email-notifications"
+              "admin/email-notifications",
+              "admin/reports-analytics"
             ]
           },
           {
@@ -71,7 +72,11 @@
               "cms/form-builder",
               "cms/list-menus-shortcodes",
               "cms/header-footer-builder",
-              "cms/navigation-builder"
+              "cms/navigation-builder",
+              "cms/slideshows",
+              "cms/modals",
+              "cms/faqs-testimonials",
+              "cms/site-labels"
             ]
           },
           {
@@ -82,7 +87,8 @@
               "payments/paddle",
               "payments/paypal",
               "payments/subscriptions",
-              "payments/webhooks"
+              "payments/webhooks",
+              "payments/custom-processors"
             ]
           },
           {

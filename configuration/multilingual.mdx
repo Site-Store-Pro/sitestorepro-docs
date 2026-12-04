@@ -1,33 +1,58 @@
 ---
 title: "Multilingual Content, Translation, and Language Switcher"
 sidebarTitle: "Multilingual"
-description: "Add languages, auto-translate content with OpenAI, set per-language currency overrides, and manage the storefront language switcher in Site Store Pro."
+description: "Manage languages at /admin/languages, auto-translate 24+ content types with OpenAI batching and HTML chunking, and monitor background translation queues in Site Store Pro."
 ---
 
-Site Store Pro has a built-in multilingual content system. Languages are managed through the admin panel, content models store translations as JSON columns, and an AI-powered translation service can auto-translate your content via OpenAI with a single action.
+Site Store Pro has a built-in multilingual content system. Languages are managed under **CMS → Languages** (`/admin/languages`), translations are stored in **dedicated `*_translations` child tables** across 24+ model types (such as products, variants, categories, CMS pages, slides, testimonials, email templates, knowledge base articles, and form fields), and an AI-powered `TranslationService` auto-translates your catalog and CMS content via OpenAI in background queue jobs.
 
 ---
 
-## Managing Languages
+## Managing languages
 
-Languages are managed through the admin panel under **Admin → Settings → Languages**. Each language record defines:
+Navigate to **Admin → CMS → Languages** (`/admin/languages`) to add, reorder, edit, or activate storefront languages. Each language record defines:
 
 | Field | Description |
 | --- | --- |
-| Language name | Display name (e.g., "French", "German") |
-| Language code | ISO 639-1 code (e.g., `fr`, `de`) |
-| Active / inactive | Whether the language is shown in the public switcher |
-| Currency override | Optional currency to use when this language is active |
+| **Language name** (`name`) | English display name (e.g., `French`, `German`, `Spanish`) |
+| **Native name** (`native_name`) | Language name in its own script (e.g., `Français`, `Deutsch`, `العربية`) |
+| **Language code** (`code`) | ISO 639-1 code (e.g., `en`, `fr`, `de`, `es`) |
+| **Flag emoji** (`flag_emoji`) | Optional flag icon displayed alongside the language in the switcher |
+| **Default language** (`is_default`) | Marks the primary fallback language for untranslated fields |
+| **Active / show in switcher** (`is_active`, `show_in_switcher`) | Controls whether the language is active and visible in the public language switcher |
+| **Right-to-left (`rtl`)** | Enables RTL layout direction when this language is selected |
+| **Currency override** | Optional currency code/symbol override when this language is active |
+| **Currency position** (`currency_position`) | Controls whether the currency symbol renders before or after the price |
+| **Number formatting** (`decimal_separator`, `thousands_separator`) | Locale-specific decimal and thousands separators (e.g., `,` and `.` for European locales) |
+| **Sort order** (`sort_order`) | Display order in the language switcher dropdown |
 
 <Info>
-  The public language switcher in the site header **automatically hides** when only one language is configured. It only appears once two or more active languages exist.
+  The public language switcher in the site header **automatically hides** when only one active language is configured to show in the switcher. It appears automatically once two or more languages are active.
 </Info>
 
 ---
 
-## AI-Powered Auto-Translation
+## Translation storage architecture
 
-Site Store Pro integrates with OpenAI to auto-translate content across all configured languages in a single action.
+Rather than storing translations in JSON columns on content tables, Site Store Pro stores translated attributes in **dedicated relational `*_translations` child tables** across **24+ model types** (for example, `product_translations`, `product_variant_translations`, `category_translations`, `cms_page_translations`, `cms_slide_translations`, `testimonial_translations`, `kb_article_translations`, and more).
+
+Each translation row tracks its `language_id`, translated columns, `translation_status` (such as `ai_translated` or `reviewed`), and `translated_at` timestamp, while cleanly falling back to the base record in the default language whenever a field has not yet been translated.
+
+---
+
+## Bulk translation and per-language dashboard
+
+From **Admin → CMS → Languages** (`/admin/languages`), you can trigger translations at scale or inspect coverage for any target language:
+
+- **Bulk Translate All**: Queues AI translation jobs across all translatable content types for a language, regenerating existing translations as well as missing ones.
+- **Translate Missing Only**: Queues AI translation jobs strictly for records that do not yet have a translation row for the target language, saving API tokens and time.
+- **Per-Language Translation Dashboard** (`/admin/languages/{languageId}/translations`): Displays live translation coverage statistics broken down by content type, and lets you trigger translation per content type or per individual record, as well as review and manually edit translated fields.
+
+---
+
+## AI-powered auto-translation (`TranslationService`)
+
+Site Store Pro integrates with OpenAI to auto-translate content asynchronously via `App\Services\TranslationService`.
 
 <Info>
   Auto-translation requires a valid `OPENAI_API_KEY` in your `.env` file:
@@ -37,55 +62,84 @@ Site Store Pro integrates with OpenAI to auto-translate content across all confi
   ```
 </Info>
 
-### How It Works
+### Batch optimization, shortcode protection, and HTML chunking
 
-When you trigger auto-translation on a content item:
+`TranslationService` uses OpenAI **`gpt-4o-mini`** with `temperature: 0.3` and includes several production optimizations to keep large store translations fast and reliable:
 
-1. The platform assembles a structured prompt containing the source-language content and a list of target languages.
-2. The OpenAI API returns translations for each target language.
-3. Results are written back automatically to the item's translation tables and fields.
-4. Translation is processed as a **background queue job** so large content items don't block the admin UI.
+1. **Batch JSON translation (`translateBatch()`)**: Combines multiple fields of a record into a single OpenAI request using JSON mode (`response_format: json_object`). This eliminates sequential per-field HTTP roundtrips that can trigger Cloudflare 100-second timeouts, with automatic fallback to single-field translation if a batch fails.
+2. **Automatic placeholder protection**: Before sending content to OpenAI, `<style>`, `<script>`, and `<svg>` blocks as well as Site Store Pro shortcodes (`[shortcode]`, `[plugin:...]`, `[page:...]`, etc.) are extracted into immutable `__SSP_*__` placeholder tokens and reinserted untouched after translation.
+3. **Large HTML chunking**: Long HTML bodies exceeding **8,000 characters** are automatically split along block closing tags (such as `</p>`, `</div>`, `</section>`, `</table>`) and translated in chunks, preventing 120-second queue worker timeouts on rich CMS pages and long product descriptions.
+4. **Background queue processing**: Bulk and per-record translations run as queued jobs so the admin panel remains responsive.
+
+<Warning>
+  Review AI-generated translations with a native speaker before publishing, especially for product specifications, checkout notices, and legal or policy pages.
+</Warning>
+
+---
+
+## Language queue monitor (`/admin/languages/queue-monitor`)
+
+Navigate to **Admin → CMS → Queue Monitor** (`/admin/languages/queue-monitor`) to monitor and control background translation jobs directly from the browser — no SSH session required on standard servers.
+
+### Live metrics and log tail
+
+The monitor dashboard polls and displays:
+
+- **`pendingJobs`**: Jobs currently waiting in the queue
+- **`failedJobs`**: Jobs that threw an exception and moved to the `failed_jobs` table
+- **`processedCount`** and **`failedCount`**: Session worker counters for processed vs. failed jobs
+- **Live worker log**: Trailing **150 lines** of `queue_worker.log`
+
+### Start and stop background worker from the admin UI
+
+You can start and stop a background PHP queue worker right from `/admin/languages/queue-monitor`:
+
+- Configure **`maxJobs`** (default `500`) and **`queueName`** before launching.
+- Click **Start Worker** to spawn the cross-platform background runner (`queue_runner.php`), which records its process ID in `storage/app/queue_worker.pid` so the dashboard can track running state accurately across Linux, macOS, and Windows.
+- Click **Stop Worker** to gracefully terminate the tracked background worker process.
 
 <Tip>
-  To process a translation batch process, go to CMS \> Queue Monitor and execute the pending batch by clicking on the 'Start Worker' button. .. or  Run a queue worker via a terminal with the following command.
+  On servers with Supervisor or systemd configured, you can also run the standard Laravel queue worker via CLI:
 
   ```bash
   php artisan queue:work
   ```
 </Tip>
 
-<Warning>
-  AI-generated translations should be reviewed by a native speaker before publishing, especially for product descriptions and legal/policy content.
-</Warning>
+### Failed job management
+
+When any translation job fails (for example, due to a temporary OpenAI rate limit or network blip), use the Queue Monitor controls to recover immediately:
+
+- **Retry Single**: Re-queues an individual failed job
+- **Retry All**: Re-queues every job currently in `failed_jobs`
+- **Delete Single**: Removes one failed job entry
+- **Flush Failed**: Clears all failed job entries
+- **Clear Log**: Truncates `queue_worker.log`
 
 ---
 
-## Currency Override Per Language
+## Currency override per language
 
-Each language can have an optional **currency override** configured in the language settings.
+Each language can define an optional **currency override** (along with `currency_position`, `decimal_separator`, and `thousands_separator`) in `/admin/languages`.
 
-When a customer switches to a language that has a currency override set:
+When a customer switches to a language with a currency override configured:
 
-- The storefront currency symbol and code switch to the override values
-- Prices are displayed in the overridden currency
-- All cart, checkout, and order confirmation pages reflect the overridden currency
-
-This is useful for stores that serve distinct regional audiences under separate language\+currency combinations — for example, an English/USD default with a French/EUR override for European visitors.
+- The storefront currency symbol, code, and number formatting switch to the language's override values
+- Product listings, cart totals, checkout summaries, and order confirmation pages reflect the overridden currency
 
 <Note>
-  Currency overrides per language are independent from the global currency setting in the Shipping & Taxes Console. The language override takes precedence when that language is active.
+  Per-language currency overrides are independent from the global currency configured in **Admin → Shipping & Taxes Console**. The active language's override takes precedence when set.
 </Note>
 
 ---
 
-## Public Language Switcher
+## Public language switcher
 
-The language switcher is rendered in the public site header and allows visitors to select their preferred language.
+Visitors switch languages using the storefront header switcher, which calls `GET /set-language/{code}`.
 
-**Visibility rules:**
+**Visibility and persistence rules:**
 
-- Shown when **2 or more** active languages are configured
-- Automatically hidden when only 1 language is active
-- Persists the selected language in the user's session
-
-When a language is selected, all translatable content on the page is served in that language, falling back to the default language for any strings not yet translated.
+- Shown automatically when **2 or more** active languages have `show_in_switcher` enabled; hidden when only 1 language is active
+- Persists the selected language in both the user's session (`language_code`) and a **1-year unencrypted cookie** (`app_language`) so returning visitors keep their language preference across sessions
+- Applies RTL direction automatically if the selected language has `rtl` enabled
+- Falls back to the default language for any individual fields not yet translated

@@ -82,6 +82,20 @@ No additional configuration is required to enable Venmo, Pay Later, or card butt
 
 ---
 
+## One-Click PayPal Plan Generator
+
+For subscription products, you do not need to create catalog products or billing plans manually in the PayPal Dashboard.
+
+In **Admin → Products → Edit Product → Prices & Variants → Payment Processor IDs (PayPal)**:
+
+1. Configure the variant's recurring terms (**Billing Interval**, **Billing Frequency**, **Total Billing Cycles**, and optional **Trial Period** days and trial price).
+2. Click **Generate Sandbox Plan** or **Generate Live Plan**.
+3. Site Store Pro calls the PayPal Subscriptions REST API to create the catalog product and recurring billing plan, and automatically saves the resulting Plan ID (`P-...`) into `paypal_sandbox_plan_id` or `paypal_live_plan_id`.
+
+See [Subscription Billing & Recurring Engine](/payments/subscriptions) for full subscription configuration details.
+
+---
+
 ## Extension Override
 
 To customize PayPal behavior without editing the built-in class, create an extension file at:
@@ -98,35 +112,44 @@ The platform auto-detects this file on boot — no changes to `config/payment_pr
 
 ---
 
-**Note on Webhook IDs:** Unlike Stripe or Paddle, PayPal does not use a shared secret hash for webhooks. Instead, PayPal generates a unique **Webhook ID** (e.g. `4JH27391KJ109283K`) when you register the webhook URL. This ID is passed to PayPal's REST API (`/v1/notifications/verify-webhook-signature`) to verify cryptographic authenticity.
-
----
-
 ## Webhook Configuration
 
-### Webhook Endpoint URL
-Register this URL in the [PayPal Developer Dashboard](https://developer.paypal.com/dashboard/) under your REST App (**Webhooks &rarr; Add Webhook**):
+<Note>
+  Unlike Stripe or Paddle, PayPal does not use a shared HMAC secret for webhooks. Instead, PayPal generates a unique **Webhook ID** (for example, `4JH27391KJ109283K`) when you register your webhook URL. Site Store Pro passes this ID to PayPal's REST API (`/v1/notifications/verify-webhook-signature`) to verify cryptographic authenticity.
+</Note>
 
-```
+### Webhook Endpoint URL
+
+Register this URL in the [PayPal Developer Dashboard](https://developer.paypal.com/dashboard/) under your REST App (**Webhooks → Add Webhook**):
+
+```text
 https://yourdomain.com/webhooks/paypal
 ```
 
-* **Route:** `POST /webhooks/paypal` (defined in `routes/web.php`)
+* **Route:** `POST /webhooks/paypal` (named `webhooks.paypal` in `routes/web.php`)
 * **CSRF Exemption:** Automatically exempted via `webhooks/*` in `bootstrap/app.php`.
 
-### Recommended Events to Subscribe
+### Webhook ID Environment Variables
+
+`PayPalWebhookController` checks the PayPal processor's **Production** toggle in Admin to resolve the active Webhook ID:
+
+- **Sandbox mode**: Checks `PAYPAL_SANDBOX_WEBHOOK_ID` (via `services.paypal.sandbox_webhook_id`), falling back to `PAYPAL_WEBHOOK_ID` and then `PAYPAL_WEBHOOK_SECRET`.
+- **Live mode**: Checks `PAYPAL_WEBHOOK_ID` (via `services.paypal.webhook_id`), falling back to `PAYPAL_LIVE_WEBHOOK_ID` and then `PAYPAL_WEBHOOK_SECRET`.
+
+### Handled Events
+
 Select the following event types in your PayPal webhook setup:
 
-| Event Type | Description / Action Taken |
+| Event Type | Action Taken |
 | :--- | :--- |
-| `PAYMENT.CAPTURE.COMPLETED` | Confirms one-time order payments and marks order status as active. |
-| `PAYMENT.SALE.COMPLETED` | Records initial and recurring subscription billing payments in `order_payments`. |
-| `BILLING.SUBSCRIPTION.ACTIVATED` | Activates recurring subscriptions and activates the associated order. |
-| `BILLING.SUBSCRIPTION.CREATED` | Logs and validates initial subscription creation. |
-| `BILLING.SUBSCRIPTION.CANCELLED` | Logs cancellation and updates subscription record status. |
-| `BILLING.SUBSCRIPTION.SUSPENDED` | Logs suspension and flags subscription status. |
-| `BILLING.SUBSCRIPTION.EXPIRED` | Logs subscription expiration. |
-| `CHECKOUT.ORDER.APPROVED` | Fallback notification for approved checkout orders. |
+| `PAYMENT.CAPTURE.COMPLETED` | Confirms one-time order payments and ensures order status is at least `1` (Open). |
+| `PAYMENT.SALE.COMPLETED` | Records recurring subscription billing payments in `order_payments` with idempotency checks (skips duplicate sale IDs). |
+| `BILLING.SUBSCRIPTION.ACTIVATED` | Confirms the order (status ≥ `1`) and marks subscription `order_details` rows as `active_subscription = 1`, `subscription_status = 'active'`. |
+| `BILLING.SUBSCRIPTION.CREATED` | Handled alongside `BILLING.SUBSCRIPTION.ACTIVATED` to confirm the order and activate subscription `order_details`. |
+| `BILLING.SUBSCRIPTION.CANCELLED` | Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday (`now()->subDay()->endOfDay()`). |
+| `BILLING.SUBSCRIPTION.SUSPENDED` | Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday. |
+| `BILLING.SUBSCRIPTION.EXPIRED` | Sets `active_subscription = 0`, `subscription_status = 'cancelled'`, and expires `download_expiration` and `content_access_tokens.expires_at` to yesterday. |
+| `CHECKOUT.ORDER.APPROVED` | Logs the approved PayPal order ID as a fallback notification. |
 
 ---
 

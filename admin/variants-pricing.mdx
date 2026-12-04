@@ -1,80 +1,117 @@
 ---
 title: "Product Variants, Pricing, and Subscription Configuration"
 sidebarTitle: "Variants & Pricing"
-description: "Manage product variants in Site Store Pro — pricing tiers, tax control, Stripe and Paddle IDs, download limits, gift wrapping fees, and event session details."
+description: "Manage product variants in Site Store Pro — pricing tiers, quantity discounts, tax control, Stripe, Paddle, and PayPal subscriptions, marketplace listings, digital downloads, personalization, and advanced product settings."
 ---
 
-The **Prices & Variants** tab on the product edit page is where you define every purchasable option for a product — from size and color attributes to subscription billing IDs, gift wrapping fees, and event session details. Each variant carries its own pricing, inventory, tax settings, and optional payment processor IDs for Stripe and Paddle subscriptions.
+The **Pricing | Variants | Images | Downloads** section on the product edit page is where you configure every purchasable option for a product — including SKUs, variant groupings, pricing tiers, quantity discounts, tax and shipping rules, marketplace overrides, recurring subscriptions, digital downloads, personalization, and event sessions.
+
+---
 
 ## Variant Management
 
-The **Prices & Variants** section lives on the product edit page. Each product can have one or more variants representing different sizes, colors, editions, or event sessions.
+Each product can have one or more variants representing sizes, colors, editions, digital packages, or event time slots.
+
+### Variant Identity & Organization
+
+| Field | Description |
+| --- | --- |
+| **SKU** | Auto-generated in `{TITLE-SLUG}-{4UPPER}` format; click **Regenerate** at any time to mint a fresh unique SKU |
+| **Model \| Part No** (`part_number`) | Manufacturer part number or internal model code |
+| **Variant Custom Name** | Optional custom display name that overrides the default title/SKU/attributes formatting in the cart and on orders |
+| **Variant Group Name** | Groups variants alphabetically (A–Z) in selectors, with datalist autocomplete populated from existing group names |
+| **Variant Selector Label** (`variant_label`) | Custom prompt shown above the storefront selector (e.g., `"Choose Size:"`); enter `NONE` to hide the label completely |
+| **Drag-and-Drop Reordering** | Reorder variants directly in the list via SortableJS drag handles to control storefront presentation order |
 
 ### Inline Variant Attributes Builder
 
 <Steps>
   <Step title="Add Attribute Key–Value Pairs">
-    Use the **key-value builder** to define attributes for this variant. For example:
-
-    - `Color` → `Blue`
-    - `Size` → `XL`
+    Use the **key-value builder** to define structured attributes for each variant — for example, `Color` → `Blue` and `Size` → `XL`.
   </Step>
   <Step title="Auto-Compiled JSON">
-    As you add pairs, the builder **auto-compiles** the entries into a JSON structure in the background.
+    As you add pairs, the builder automatically compiles them into JSON in the background.
   </Step>
   <Step title="Raw JSON Mode">
-    Advanced users can switch to the **raw JSON textarea** to paste or edit the compiled JSON directly.
+    Switch to the **raw JSON textarea** whenever you want to paste or edit the attribute JSON directly.
   </Step>
 </Steps>
 
 ### Duplicate a Variant
 
-The **Duplicate Variant** action clones all of the following from the source variant into a new record:
+The **Duplicate Variant** action clones the source variant into a new record with a guaranteed unique SKU formatted as `{ORIGINAL-SKU}-DUP-{4UPPER}`:
 
 <CardGroup cols={2}>
   <Card title="Attributes & Prices" icon="copy">
-    All pricing fields and attribute key-value pairs
+    All pricing fields, shipping dimensions, marketplace fields, and attribute key-value pairs
   </Card>
 
   <Card title="Custom S3 Credentials" icon="lock">
-    Per-variant S3 bucket credentials if configured
+    Per-variant S3 bucket credentials for images and digital files
   </Card>
 
-  <Card title="Inventory Records" icon="warehouse">
-    Stock levels, warehouse levels, reserved stock, and location assignments
+  <Card title="Primary Inventory Record" icon="warehouse">
+    Shelf stock, main warehouse stock, reserved stock, and primary `location_id`
   </Card>
 
-  <Card title="Processor Price IDs" icon="credit-card">
-    All Paddle and Stripe subscription price IDs
+  <Card title="Processor Price & Plan IDs" icon="credit-card">
+    Paddle, Stripe, and PayPal subscription settings
   </Card>
 
   <Card title="Image Sets" icon="images">
-    Full image gallery (thumbnail, main, zoom paths)
+    Full image gallery (thumbnail, main, zoom paths, CDN overrides, and alt text)
   </Card>
 </CardGroup>
 
-The duplicate is assigned a **guaranteed unique SKU** automatically — no manual entry needed.
+<Note>
+  **Duplication Scope:** Duplicating a single variant does **not** clone child `product_inventory_warehouses` rows or **Quantity Discount Breaks** — configure those separately on the duplicated variant if needed.
+</Note>
 
 ### UI Behavior
 
-- **Auto-Close Variant Modal:** after creating or editing a variant the overlay closes automatically, returning you to the variant list.
-- **Edit & Inventory Scroll Anchor:** clicking the **"Edit & Inventory"** button on any variant row scrolls the page directly to `#section-variants`.
+- **Auto-Close Variant Modal:** After creating or saving a variant, the form closes automatically and returns you to the variant list.
+- **Edit & Inventory Scroll Anchor:** Clicking **Edit & Inventory** on any variant row scrolls smoothly to `#section-variants`.
 
 ---
 
-## Pricing Fields
+## Pricing, Quantity Discounts & Shipping
+
+### Core Pricing & Cost Fields
 
 | Field | Description |
 | --- | --- |
-| `public_price` | Standard retail price shown to all customers |
-| `wholesale_price` | Discounted price for wholesale customers (`role_id = 2`) |
-| `sale_price` | Sale / promotional price — the original price renders with a strikethrough on the storefront |
-| `variant_fee` | Additional selection fee added to the unit price when this variant is chosen (e.g. `+$5.00` for size XXL) |
-| `wholesale_variant_fee` | Variant fee charged to wholesale-tier customers |
+| **Public Price** (`public_price`) | Standard retail price shown to all customers |
+| **Wholesale Price** (`wholesale_price`) | Discounted price for wholesale accounts (`role_id = 2`) |
+| **On Sale** (`on_sale`) | Toggle (`1` = Yes, `0` = No) required to activate promotional pricing |
+| **Sale Price ($)** (`sale_price`) | Promotional price shown alongside the strikethrough regular price |
+| **Sale Start Date** (`sale_price_start_at`) | Optional schedule start date/time for the sale |
+| **Sale Stop Date** (`sale_price_end_at`) | Optional schedule end date/time after which pricing reverts automatically |
+| **Variant Fee** (`variant_fee`) | Additional surcharge added to the unit price when this variant is selected |
+| **Wholesale Variant Fee** (`wholesale_variant_fee`) | Additional surcharge for wholesale-tier customers |
+| **UPC Code** | Universal Product Code / barcode identifier |
+| **Item Cost ($)** | Internal unit cost used for profit reporting and marketplace pricing sync |
+| **MAP Price ($)** | Minimum Advertised Price reference |
 
-<Tip>
-  Leave `sale_price` blank to hide the strikethrough on the storefront. A value of `0` is treated as a valid sale price (free), not as "no sale."
-</Tip>
+<Warning>
+  **Sale Price Activation Rules:** A variant is on sale **only** when **On Sale** is set to **Yes** (`on_sale = 1`), **`Sale Price ($)`** is greater than `0`, and the current time falls within any configured **Sale Start Date** / **Sale Stop Date** window. Setting `sale_price` to `0` or leaving `on_sale = 0` means the variant is **not** on sale.
+</Warning>
+
+### Quantity Discount Breaks
+
+Configure volume pricing tiers directly on each variant:
+
+| Column | Description |
+| --- | --- |
+| **Min Qty** | Minimum unit quantity required to trigger the tier |
+| **Max Qty** | Optional upper quantity bound for the tier |
+| **Value** | Numeric discount amount or percentage |
+| **Type (`$` or `%`)** | Fixed dollar reduction per unit (`$`) or percentage discount (`%`) |
+
+### Shipping Configuration
+
+- **Requires Shipping Pill Toggle:** Enable for physical shippable items; disable for digital goods, services, or in-person events.
+- **Weight & Unit:** Item weight used by flat-rate and carrier shipping calculators.
+- **Shipping Dimensions:** Enter **Length**, **Width**, **Height**, and **Unit** (`in`, `cm`, `mm`, or `ft`) for dimensional carrier rating.
 
 ---
 
@@ -86,15 +123,15 @@ Tax is configurable at the **individual variant level**.
   <Tab title="Toggle Behavior">
     | State | Label | Badge in Variant List |
     | --- | --- | --- |
-    | ON (default) | Sales Tax / VAT — **Taxable** | 🟢 Green dot — **Taxable** |
-    | OFF | Sales Tax / VAT — **Exempt** | ⚫ Grey dot — **Exempt** |
+    | ON (default) | Sales Tax / VAT — **Taxable** | Green dot — **Taxable** |
+    | OFF | Sales Tax / VAT — **Exempt** | Grey dot — **Exempt** |
 
-    The toggle appears as a **green/grey pill switch** inside both the variant create and edit forms.
+    The toggle appears as a green/grey pill switch inside both the variant create and edit forms.
   </Tab>
   <Tab title="Tax Calculation Logic">
-    When `charge_tax` is toggled **OFF** for a variant, that variant's line-item price is **fully excluded from tax calculations**.
+    When `charge_tax` is toggled **OFF** for a variant, that variant's base price is excluded from tax calculations unless a taxable customization field applies.
 
-    The **OR Rule** that governs taxability at the line-item level:
+    The **OR Rule** governing line-item taxability:
 
     ```text
     item_taxable = 1
@@ -102,7 +139,33 @@ Tax is configurable at the **individual variant level**.
       OR (any product_field.charge_tax = 1 for this product)
     ```
 
-    This means if any Product Customization Field on the same product has `charge_tax = 1`, the entire line item remains taxable even if the variant itself is set to Exempt.
+    If any Product Customization Field on the same product has `charge_tax = 1`, the line item remains taxable even if the variant itself is set to Exempt.
+  </Tab>
+</Tabs>
+
+---
+
+## Amazon & eBay Marketplace Listing Settings
+
+Expand the marketplace panels on any variant to configure external channel metadata and pricing overrides:
+
+<Tabs>
+  <Tab title="Amazon">
+    - **List on Amazon** toggle
+    - **ASIN** (Amazon Standard Identification Number)
+    - **Price Override** (optional Amazon-specific price; can also be populated via the Inventory Console's Marketplace Pricing Sync)
+    - **Condition** (New, Used, Refurbished, etc.)
+    - **Item Type / Category Path**
+    - **5 Bullet Points** tailored to Amazon listing requirements
+  </Tab>
+  <Tab title="eBay">
+    - **List on eBay** toggle
+    - **Category ID**
+    - **Price Override**
+    - **Listing Type** — **Fixed Price** or **Auction**
+    - **Shipping Profile ID**
+    - **Return Policy ID**
+    - **Options / Traits** (item specifics key-value metadata)
   </Tab>
 </Tabs>
 
@@ -110,43 +173,64 @@ Tax is configurable at the **individual variant level**.
 
 ## Payment Processor IDs (Subscription Billing)
 
-The **Payment Processor IDs** panel is collapsible inside the variant create/edit form. A **"Configured"** badge appears on the collapsed header whenever any field in this section has a value.
+The **Payment Processor IDs** panel is collapsible inside the variant form. A **Configured** badge appears on the header whenever any subscription field has a value.
 
 ### Paddle
 
-| Field | Description | Example Value |
+| Field | Description | Example |
 | --- | --- | --- |
 | `paddle_sandbox_price_id` | Paddle Price ID for sandbox / test mode | `pri_sandbox_xxxxxxxxx` |
 | `paddle_live_price_id` | Paddle Price ID for live / production mode | `pri_xxxxxxxxx` |
+| `paddle_price` | Recurring Paddle price amount | `29.99` |
+| `paddle_currency_code` | ISO currency code for Paddle billing | `USD` |
+| `billing_interval` | Billing interval unit | `day`, `week`, `month`, `year` |
+| `paddle_frequency` | Interval multiplier (e.g., every `1` month or `3` months) | `1` |
 
 ### Stripe
 
-| Field | Description | Example Value |
+| Field | Description | Example |
 | --- | --- | --- |
 | `stripe_sandbox_price_id` | Stripe **Test** Price ID | `price_test_xxxxxxxxx` |
 | `stripe_live_price_id` | Stripe **Live** Price ID | `price_xxxxxxxxx` |
-| `create_new_stripe_product` | Toggle — when **ON**, a new Stripe Product and recurring Price are created automatically at checkout | — |
+| `create_new_stripe_product` | Toggle — when **ON**, creates a Stripe Product and recurring Price automatically at checkout | — |
 | `stripe_billing_interval` | Billing frequency | `month`, `year`, `week` |
-| `stripe_trial_enabled` | Toggle — enables a free trial period for this subscription | — |
-| `stripe_trial_days` | Number of free trial days (only active when `stripe_trial_enabled = 1`) | `14` |
+| `stripe_trial_enabled` | Toggle — enables a trial period for this subscription | — |
+| `stripe_trial_days` | Trial duration in days (active when `stripe_trial_enabled = 1`) | `14` |
+| `stripe_trial_price` | Optional paid trial charge (leave `0` for a free trial) | `1.00` |
+| `stripe_trial_label` | Customer-facing trial description shown on the product page and cart | `"14-day trial for $1"` |
 
 <Note>
-  `create_new_stripe_product` is useful for products that don't yet have a corresponding Stripe catalog entry. Leave it OFF if you are mapping to an existing Stripe Price object.
+  `create_new_stripe_product` is useful for products without an existing Stripe catalog entry. Leave it OFF when mapping to a pre-created Stripe Price ID.
 </Note>
+
+### PayPal Subscriptions
+
+| Field | Description |
+| --- | --- |
+| **Billing Interval** | Billing cycle unit (Day, Week, Month, Year) |
+| **Frequency** | Number of intervals per billing cycle |
+| **Total Cycles** | Total recurring cycles (`0` for ongoing until cancelled) |
+| **Trial Period** | Toggle to enable a trial period with configurable **Trial Days** and **Trial Price** |
+| **One-Click Plan Generation** | Click **Generate Sandbox Plan** or **Generate Live Plan** to create the PayPal Billing Plan via API and populate the Plan ID automatically |
+| **Sandbox / Live Plan IDs** | Manual override fields for pre-existing PayPal Plan IDs (`P-...`) |
 
 ---
 
-## Download Settings (Variant Level)
+## Digital Download Settings (Variant Level)
 
-For digital / downloadable products, each variant carries its own download restrictions:
+Enable the **Digital Product** toggle on a variant to configure downloadable fulfillment:
 
 | Field | Default | Description |
 | --- | --- | --- |
-| Download Expiration Date | 1 year from today | Date after which download links expire and can no longer be accessed |
-| Max Downloads | 100 | Maximum number of download attempts permitted per order |
+| **File Storage** | Local | Choose **Local**, **Global S3**, or **Custom S3** (supports per-variant **CDN URL Override** and **S3 Folder** prefix) |
+| **Upload File** | — | Upload digital assets up to **50 MB** directly from the variant form |
+| **Direct Download URL** | — | External URL to a remote file (proxied via chunked streaming on download — see [Digital Downloads](/storefront/digital-downloads)) |
+| **Digital Item Label / Badge Text** | — | Custom badge/label displayed to customers for this digital download |
+| **Download Expiration Date** | 1 year from today | Date after which customer download links expire |
+| **Max Downloads** | 100 | Maximum number of download attempts permitted per order |
 
 <Warning>
-  Once a download link expires or the max-download count is reached, the customer will see an error on the download page. Adjust these defaults before publishing high-volume digital products.
+  Once a download link expires or reaches its max-download limit, the customer is blocked from downloading until an admin extends expiry on the order. Adjust defaults before publishing high-volume digital items.
 </Warning>
 
 ---
@@ -155,57 +239,85 @@ For digital / downloadable products, each variant carries its own download restr
 
 | Field | Description |
 | --- | --- |
-| Enable Personalization | Toggle to activate personalization for this specific variant |
-| Personalization Label | Customer-facing label displayed above the text input (e.g. `"Add Gift Message"`, `"Engraving Text"`) |
-| Personalization Fee | Optional fee added to the unit price for this service (`+$0` for free) |
-| Wholesale Personalization Fee | Separate personalization fee applied to wholesale accounts |
-| Placeholder / Instructions | Helper text shown inside the customer's text input field |
+| **Allow Personalization** | Toggle to enable optional customer personalization for this variant |
+| **Personalization Fee ($)** | Optional fee added to the unit price when the customer checks personalization (`0` for free) |
+| **Personalization Label** | Customer-facing checkbox label (e.g., `"Add Gift Wrapping"`) |
+| **Details / Message Label** | Label displayed above the customer message input (e.g., `"Gift Message"` or `"Engraving Text"`) |
+| **Placeholder Text** | Helper text displayed inside the message input field |
 
 ---
 
 ## Event Details (Variant Level)
 
-Toggle **"Mark as Event / Calendar Item"** (rendered as a violet pill-switch) to enable event mode for this variant.
+Toggle **Mark as Event / Calendar Item** (violet pill-switch) to configure event sessions on a variant.
 
 <Note>
-  **Modeling pattern:** the parent **Product** represents the _event series_ (e.g. "Summer Pottery Workshop"), and each **Variant** represents an individual _session_ or _time slot_. Customers purchase a specific variant to register for that session.
+  **Modeling Pattern:** The parent **Product** represents the *event series* (e.g., "Summer Pottery Workshop"), while each **Variant** represents a specific *session* or *time slot*.
 </Note>
 
 | Field | Required | Description |
 | --- | --- | --- |
-| Event Label | ✅ Yes | Primary text shown on the calendar tile |
-| Alternate / Tooltip Label | No | Secondary label used for tooltips or compact views |
-| Event Start Date & Time | ✅ Yes | `datetime-local` picker — required for calendar rendering |
-| Event End Date & Time | No | Optional session end time |
-| Calendar Colour | No | Hex color code for the badge/tile (default: `#4f46e5`) |
-| Sort Order | No | Float weight for calendar display ordering |
-| Show Date on Front-End | No | Checkbox — controls whether the date is visible on the public calendar |
-| Location / Venue / URL | No | Physical address or online meeting link (e.g. Zoom URL) |
-| Event Description | No | Rich text area for detailed session notes, agenda, or instructions |
+| **Event Label** | Yes | Primary text shown on the calendar tile |
+| **Alternate / Tooltip Label** | No | Secondary label for tooltips or compact views |
+| **Event Start Date & Time** | Yes | `datetime-local` picker required for calendar rendering |
+| **Event End Date & Time** | No | Optional session end time |
+| **Calendar Colour** | No | Hex color code for the badge/tile (default: `#4f46e5`) |
+| **Sort Order** | No | Float weight for calendar display ordering |
+| **Show Date on Front-End** | No | Controls whether the date is visible on the public calendar |
+| **Location / Venue / URL** | No | Physical address or online meeting link (e.g., Zoom URL) |
+| **Event Description** | No | Rich text area for session notes, agenda, or instructions |
 
 ---
 
 ## Product Customization Fields Panel
 
-The **Product Customization Fields** panel is a **dynamic form builder** for adding custom checkout input fields to a product.
+The **Product Customization Fields** panel is a dynamic form builder for collecting custom input before add-to-cart.
 
-### Supported Field Types
+### Supported Field Types (6)
 
-- Free-text input
-- Single-select dropdown
-- Radio group
-- Checkbox (boolean)
-- Multi-select
+- **Text** (`text`) — single-line free-text input
+- **Multi-line Text** (`textarea`) — multi-line instructions or notes
+- **Single-Select Dropdown** (`select`) — choose one option from a dropdown list
+- **Radio Group** (`radio`) — single-choice radio buttons
+- **Checkbox** (`checkbox`) — boolean add-on toggle (supports retail and wholesale surcharges)
+- **Multi-Select** (`multiselect`) — select multiple add-on options
 
 ### Per-Field Pricing & Tax
 
-Each custom field supports:
-
 | Setting | Description |
 | --- | --- |
-| Retail price surcharge | Extra amount added to the unit price for retail customers |
-| Wholesale price surcharge | Extra amount added for wholesale-tier customers |
-| Tax Price Modifier (`charge_tax`) | Toggle (default **ON**) — controls whether this field's surcharge is included in tax calculations |
+| **Retail price surcharge** | Extra amount added to the unit price for retail customers |
+| **Wholesale price surcharge** | Extra amount added for wholesale-tier customers |
+| **Tax Price Modifier (`charge_tax`)** | Toggle (default **ON**) — controls whether this field's surcharge triggers taxability |
+
+---
+
+## Variant & Custom Field Translations
+
+Inside the product editor's **Translations** panel you can localize:
+
+- **Variant Attribute Keys & Values** (display-only translations; underlying keys/SKUs remain stable for inventory and cart matching)
+- **Personalization Labels & Placeholder Text**
+- **Product Customization Field Labels & Option Labels**
+
+Each translation block supports inline OpenAI generation as well as **Queue Bulk Job** for asynchronous multi-locale processing.
+
+---
+
+## Layout & Video
+
+Select from **6 Product Page Layout Templates** and optionally attach a product video embed:
+
+1. **Right Side Images** (Default)
+2. **Left Side Images**
+3. **Right Side Images With Large Video Player Space Below**
+4. **Centered Layout With Images On Top**
+5. **Centered Layout With Large Video Player On Top**
+6. **No Images | Video On Page** — hides the image gallery entirely and renders the product video alongside the buy box
+
+<Tip>
+  The **Product Video Embed** field accepts either a `[code-embed:ID]` shortcode or a raw `<iframe>` embed snippet — raw iframes are automatically wrapped in a responsive 16:9 container on the storefront.
+</Tip>
 
 ---
 
@@ -213,11 +325,23 @@ Each custom field supports:
 
 | Setting | Description |
 | --- | --- |
-| **Max 1 per order** (`max_qty`) | Forces the quantity to 1 for this product; disables all quantity selectors in cart and on the product page |
-| **Redirect to Checkout** (`checkout_redirect`) | Bypasses the cart on add-to-cart and sends the customer directly to checkout |
-| **Standalone Purchase** (`standalone_purchase`) | Blocks adding any other items to the cart while this product is present |
-| **Use Dependent Selectors** (`dependent_variants`) | Enables a progressive Color → Size drill-down — the second selector only appears after the first is chosen |
-| **Hide Inventory Levels** (`hide_inventory_levels`) | Hides the "X in stock" indicator on the product page regardless of actual stock |
-| **★ Featured Item** | Marks the product as featured — required for it to appear in the `[plugin:featured-items]` shortcode output |
-| **Product Page Layout Option** | Select from 5 available storefront layout templates (see Storefront Layout docs) |
-| **Post-Order Completion Redirect** | Custom URL or `[page:ID]` shortcode — customer is redirected here after a successful purchase |
+| **Show in Search & Catalog Results** (`show_in_results`) | Controls whether the product appears in `/shop`, category listings, Featured Items, and Cross-Sells (direct URL access still works when off) |
+| **Max Qty Per Order** (`max_qty`) | Caps the maximum quantity a customer can purchase per order (`1` locks the quantity selector to 1; any positive integer enforces that limit) |
+| **Redirect to Checkout** (`checkout_redirect`) | Bypasses the cart modal on add-to-cart and sends the customer directly to `/checkout` |
+| **Standalone Purchase** (`standalone_purchase`) | Implies `checkout_redirect` and blocks mixing this product with any other item in the same cart |
+| **Use Dependent Selectors** (`dependent_variants`) | Enables progressive attribute drill-down (e.g., Color → Size filtered to valid in-stock combinations) |
+| **Hide Inventory Levels** (`hide_inventory_levels`) | Hides the "X in stock" indicator on the product page |
+| **★ Featured Item** | Marks the product as featured for `[plugin:featured-items]` widgets and catalog filtering |
+| **Product Page Layout Option** | Selects one of the **6** storefront layout templates |
+| **Post-Order Completion Redirect & Button Label** | Custom URL or `[page:ID]` shortcode plus custom CTA button label shown after successful purchase (see [Digital Downloads](/storefront/digital-downloads#gated-digital-content--content-access-tokens)) |
+| **Show Product Thumbnail in Variant Selector** | Displays each variant's thumbnail alongside its selector option |
+| **Hide Thumbnails in Gallery Display** | Hides the thumbnail strip below the main gallery image |
+| **Lock Gallery Image on Top When Scrolling (Mobile < 550px)** (`lock_mobile_gallery`) | Pins the gallery image to the top of mobile viewports while customers scroll through variants and options |
+| **Hide Price Display** | Hides pricing on the storefront (useful for quote-only or informational listings) |
+| **Direct Order Matrix** (`enable_multi_variant_add`) | Replaces single-variant selection with a multi-variant quick-order matrix in either **`list`** or **`grid`** layout so shoppers can add multiple variants and quantities in one click |
+| **Quick Shop Modal Button** (`quick_shop_active`, `quick_shop_label`) | Adds a Quick Shop trigger button on catalog cards with a customizable label |
+| **Cart & Order Item Title Display Overrides** | Per-product **Inherit / Show / Hide** overrides controlling whether **SKU**, **Part No**, and **Variant Name** appear in cart and order line-item titles |
+| **Show Live Item Total** (`show_item_total`) | Displays a live calculated total (`unit price × qty + surcharges`) in the buy box |
+| **Donation or Bill Pay Item** (`is_donation_or_bill_pay`) | Lets buyers enter a custom amount (bounded by optional min/max) or pick from comma-separated preset amounts; locks quantity to `1` |
+| **Search Index Keywords & Lock Control** | Curated search keywords (`product_search_index`) with a lock toggle (`product_search_index_locked`) |
+| **Out-of-Stock Message** (`inventory_alert_id`) | Assigns a reusable custom out-of-stock message managed at `/admin/inventory-alerts` (see [Inventory & Warehouse](/admin/inventory-warehouse#inventory-alert-messages)) |

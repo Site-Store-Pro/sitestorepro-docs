@@ -1,21 +1,23 @@
 ---
-title: "Webhook Endpoints: Inventory Sync and Inbound Email"
+title: "Webhook Endpoints: Payments, Inventory Sync & Inbound Email"
 sidebarTitle: "Webhooks"
-description: "Site Store Pro webhook reference for inventory sync, inbound email, Stripe, and Paddle. All routes are CSRF-exempt. Covers auth, payloads, and provider config."
+description: "Site Store Pro webhook reference for Stripe, Paddle, PayPal, custom payment plugins, inventory sync, and inbound email. All routes are CSRF-exempt."
 ---
 
-Site Store Pro exposes webhook endpoints for external integrations. All webhook routes are **CSRF-exempt** — they do not require a CSRF token and can be called directly from external services.
+Site Store Pro exposes six webhook endpoints for external integrations. All routes under `/webhooks/*` are **CSRF-exempt** and can be called directly by external services.
 
 ---
 
 ## Overview
 
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /webhooks/inventory-update` | Automated inventory sync from external WMS or ERP |
-| `POST /webhooks/inbound-email` | Inbound email-to-ticket ingestion |
-| `POST /webhooks/stripe` | Stripe payment event processing |
-| `POST /webhooks/paddle` | Paddle payment event processing |
+| Endpoint | Purpose | Authentication |
+| --- | --- | --- |
+| `POST /webhooks/inventory-update` | Automated single- or multi-warehouse inventory sync from WMS/ERP | `INVENTORY_WEBHOOK_SECRET` (header, Bearer, or query param) |
+| `POST /webhooks/inbound-email` | Inbound email-to-ticket reply ingestion | `X-Webhook-Secret` header matching `INBOUND_WEBHOOK_SECRET` |
+| `POST /webhooks/stripe` | Stripe payment, refund, and subscription lifecycle events | `Stripe-Signature` HMAC verification |
+| `POST /webhooks/paddle` | Paddle transaction and subscription lifecycle events | `Paddle-Signature` HMAC verification |
+| `POST /webhooks/paypal` | PayPal order capture and subscription lifecycle events | PayPal REST `verify-webhook-signature` API |
+| `POST /webhooks/payment/{provider}` | Dynamic webhook dispatcher for auto-discovered custom payment plugins | Implemented inside the plugin's `handleWebhook()` method |
 
 ---
 
@@ -23,11 +25,11 @@ Site Store Pro exposes webhook endpoints for external integrations. All webhook 
 
 **Endpoint:** `POST /webhooks/inventory-update`
 
-Allows external warehouse management systems (WMS), ERP platforms, or custom scripts to push inventory level updates to Site Store Pro without requiring an admin login.
+Allows external warehouse management systems (WMS), ERP platforms, or custom scripts to push inventory updates to Site Store Pro without an admin login.
 
 ### Authentication
 
-The webhook verifies the request using a shared secret. Include your secret using **any one** of the following methods:
+Provide your shared secret using **any one** of these methods:
 
 <CodeGroup>
 
@@ -53,16 +55,14 @@ curl -X POST "https://yourdomain.com/webhooks/inventory-update?api_token=your-se
 
 </CodeGroup>
 
-### Setting Your Secret
-
-Add your chosen secret to `.env`:
+Configure the secret in `.env`:
 
 ```ini
 INVENTORY_WEBHOOK_SECRET=your-secret-here
 ```
 
 <Warning>
-  Requests with a missing or invalid secret are rejected with a `401 Unauthorized` response. Set a long, randomly generated string as your secret.
+  Requests with a missing or invalid secret are rejected with `401 Unauthorized`.
 </Warning>
 
 ### Request Payload
@@ -73,33 +73,51 @@ INVENTORY_WEBHOOK_SECRET=your-secret-here
   "stock_level": 150,
   "warehouse_level": 80,
   "use_warehouse_stock": true,
-  "location_id": 2
+  "location_id": 2,
+  "warehouse_stocks": [
+    { "warehouse_location_id": 2, "stock_level": 50 },
+    { "warehouse_location_id": 3, "stock_level": 30 }
+  ]
 }
 ```
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `sku` | string | **Yes** | The product variant SKU to update |
-| `stock_level` | integer | No | New total stock level |
-| `warehouse_level` | integer | No | Stock level at the specified warehouse location |
-| `use_warehouse_stock` | boolean | No | Whether to use `warehouse_level` as the active stock source |
-| `location_id` | integer | No | Warehouse/location ID (if using multi-location inventory) |
+| `sku` | string | **Yes** | Product variant SKU to update |
+| `stock_level` | integer | No | New shelf stock level (`quantity_available`) |
+| `warehouse_level` | integer | No | Main warehouse stock level (`warehouse_stock_level`) |
+| `use_warehouse_stock` | boolean | No | Whether warehouse stock is added into available stock |
+| `location_id` | integer | No | Primary warehouse location ID |
+| `warehouse_stocks` | array | No | Array of `{ "warehouse_location_id": int, "stock_level": int }` objects; replaces existing child warehouse stock rows for this variant |
 
 <Info>
-  All fields except `sku` are optional. Any field that is omitted is left unchanged — only explicitly provided fields are updated.
+  All fields except `sku` are optional, but you must provide at least one inventory update field or the endpoint returns `400 Bad Request`. Unknown SKUs return `404 Not Found` and invalid field types return `422 Unprocessable Entity`.
 </Info>
 
 ### Response
 
-A successful update returns a `200 OK` response with a JSON body containing the updated inventory record and the new calculated total stock.
+A successful update returns `200 OK`:
 
 ```json
 {
-  "success": true,
-  "sku": "SKU-AAA-123",
-  "stock_level": 150,
-  "warehouse_level": 80,
-  "calculated_total": 150
+  "status": "success",
+  "message": "Inventory updated successfully.",
+  "data": {
+    "id": 42,
+    "variant_id": 108,
+    "sku": "SKU-AAA-123",
+    "quantity_available": 150,
+    "warehouse_stock_level": 80,
+    "reserved_stock": 0,
+    "use_warehouse_stock": true,
+    "location_id": 2,
+    "calculated_total": 230,
+    "warehouse_stocks": [
+      { "warehouse_location_id": 2, "stock_level": 50 },
+      { "warehouse_location_id": 3, "stock_level": 30 }
+    ],
+    "updated_at": "2026-11-30T18:24:10.000000Z"
+  }
 }
 ```
 
@@ -109,40 +127,50 @@ A successful update returns a `200 OK` response with a JSON body containing the 
 
 **Endpoint:** `POST /webhooks/inbound-email`
 
-Enables customers and staff to reply to support tickets by simply replying to a notification email — without logging into the dashboard.
+Enables customers and staff to reply to support tickets by replying directly to notification emails.
+
+### Authentication
+
+Every request **must** include the `X-Webhook-Secret` header matching `INBOUND_WEBHOOK_SECRET` in `.env` (`config('services.inbound.secret')`). Requests without a matching header are rejected with **`403 Unauthorized`**.
+
+```ini
+INBOUND_WEBHOOK_SECRET=your-long-random-secret
+SUPPORT_REPLY_DOMAIN=yourdomain.com
+```
 
 ### How It Works
 
-Every ticket notification email is sent with a unique reply-to address:
+Every ticket notification email includes a unique `Reply-To` address:
 
 ```text
 reply+{token}@yourdomain.com
 ```
 
-When a recipient replies, the email provider routes the message to this webhook. Site Store Pro then:
+When your email provider forwards a reply to `POST /webhooks/inbound-email`, `InboundEmailController`:
 
-1. Extracts the `{token}` from the recipient address
-2. Verifies the token against the `tickets` table
-3. Appends the email body as a new reply on the matched ticket thread
+1. Verifies the `X-Webhook-Secret` header
+2. Parses the provider payload and strips quoted reply chains
+3. Extracts `{token}` from the recipient address and matches it against `tickets`
+4. Appends the reply (and attachments, if present) to the ticket thread and triggers notifications
 
 ### Supported Email Providers
 
 <CardGroup cols={3}>
-  <Card title="Cloudflare Email Workers" icon="cloud">
-    Configure Cloudflare Email Routing rules to forward `reply+*@yourdomain.com` addresses to your webhook endpoint via an Email Worker.
+  <Card title="Cloudflare Email Routing" icon="cloud">
+    Forwards `recipient` and raw RFC822 MIME (`raw`), parsed automatically with `zbateson/mail-mime-parser`.
   </Card>
 
   <Card title="Mailgun" icon="envelope">
-    Set up a Mailgun inbound routing rule to `POST` the parsed email payload to `https://yourdomain.com/webhooks/inbound-email`.
+    Forwards inbound routes using `sender`, `recipient`, and `body-plain`.
   </Card>
 
   <Card title="Postmark" icon="paper-plane">
-    Use Postmark's inbound email processing to forward structured JSON email payloads to your webhook endpoint.
+    Forwards structured inbound JSON using `FromFull`/`from`, `ToFull`, and `TextBody`.
   </Card>
 </CardGroup>
 
 <Tip>
-  Add a DNS catch-all or wildcard MX record for `reply+*@yourdomain.com` so all tokenized reply addresses are routed to your configured email provider.
+  Add a catch-all or wildcard MX rule for `reply+*@yourdomain.com` so all tokenized reply addresses route to your email provider and forward to `/webhooks/inbound-email` with the `X-Webhook-Secret` header attached.
 </Tip>
 
 ---
@@ -151,9 +179,9 @@ When a recipient replies, the email provider routes the message to this webhook.
 
 **Endpoint:** `POST /webhooks/stripe`
 
-Handles Stripe payment events including successful charges, failed payments, refunds, and subscription updates.
+Handles Stripe payment intents, refunds, recurring subscription renewals (`invoice.payment_succeeded`, `invoice.paid`), and subscription status updates (`customer.subscription.created|updated|deleted`). Uses `STRIPE_SANDBOX_WEBHOOK_SECRET` in sandbox mode or `STRIPE_WEBHOOK_SECRET` in live mode.
 
-See the [Stripe payment processor documentation](/payments/stripe) for webhook registration instructions and a full list of handled events.
+See the [Stripe payment processor guide](/payments/stripe) for setup instructions and handled events.
 
 ---
 
@@ -161,6 +189,30 @@ See the [Stripe payment processor documentation](/payments/stripe) for webhook r
 
 **Endpoint:** `POST /webhooks/paddle`
 
-Handles Paddle payment events for order fulfillment and subscription management.
+Handles Paddle transaction completions and subscription lifecycle events (`subscription.created`, `subscription.updated`, `subscription.canceled`). Uses `PADDLE_SANDBOX_WEBHOOK_SECRET` in sandbox mode or `PADDLE_WEBHOOK_SECRET` in live mode.
 
-See the [Paddle payment processor documentation](/payments/paddle) for webhook registration instructions and event handling details.
+See the [Paddle payment processor guide](/payments/paddle) for setup instructions and event handling details.
+
+---
+
+## PayPal Webhook
+
+**Endpoint:** `POST /webhooks/paypal`
+
+Handles PayPal order captures and subscription lifecycle events (`BILLING.SUBSCRIPTION.ACTIVATED`, `CANCELLED`, `SUSPENDED`, `EXPIRED`, `PAYMENT.SALE.COMPLETED`). Verifies webhook authenticity via PayPal's `/v1/notifications/verify-webhook-signature` REST API using `PAYPAL_SANDBOX_WEBHOOK_ID` (sandbox) or `PAYPAL_WEBHOOK_ID` (live).
+
+See the [PayPal payment processor guide](/payments/paypal) for setup instructions and handled events.
+
+---
+
+## Custom Payment Plugin Webhook
+
+**Endpoint:** `POST /webhooks/payment/{provider}`
+
+Dynamically dispatches incoming webhooks to any auto-discovered drop-in payment plugin installed in `payment-processors/<slug>/`.
+
+- `{provider}` matches the plugin's `getTypeSlug()` return value (for example, `POST /webhooks/payment/square` or `POST /webhooks/payment/example-gateway`)
+- `PaymentPluginWebhookController` resolves the plugin via `PaymentProcessorManager::resolveByTypeSlug($provider)` and delegates to `$plugin->handleWebhook($request)`
+- Returns `404 Not Found` if `{provider}` is not registered
+
+See [Custom Payment Processors](/payments/custom-processors) for implementation details and signature verification examples.

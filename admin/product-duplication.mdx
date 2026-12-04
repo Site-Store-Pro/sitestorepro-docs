@@ -1,43 +1,34 @@
 ---
 title: "Duplicate Products with All Variants, Images, and Settings"
 sidebarTitle: "Duplication"
-description: "Duplicate any product in Site Store Pro to clone its variants, pricing, inventory, images, custom fields, and cross-sells, with unique SKUs and a new SEO slug."
+description: "Duplicate any product in Site Store Pro to clone its variants, pricing, inventory, images, custom fields, and cross-sells inside an atomic transaction with unique SKUs and a new SEO slug."
 ---
 
-The product duplication tool in Site Store Pro lets you create a full deep-copy of any product in six steps — including all variants, inventory records, image galleries, customization fields, cross-sell links, and event details. Each duplication run is wrapped in an atomic database transaction, so either the entire clone succeeds or nothing is written. Duplicated variants receive auto-generated unique SKUs, and the new product starts in draft state for safe review before publishing.
+The product duplication tool lets you create a deep copy of any product in six steps — cloning variants, primary inventory records, image galleries, customization fields, cross-sell links, quantity discounts, and event sessions inside a single atomic database transaction.
+
+<Warning>
+  **Active Status Is Inherited:** A duplicated product **inherits the original product's `active` status**. Duplicating an active product creates a **live, active** duplicate immediately. If you want to edit the clone before customers see it, toggle it to **Inactive** in the catalog right after duplicating (or duplicate from an inactive template).
+</Warning>
+
+---
 
 ## How to Duplicate a Product
 
 <Steps>
-  <Step title="Open the Product Catalog">
-    Go to **Admin → Products** at `/admin/ecommerce/products`.
+  <Step title="Locate the Source Product">
+    Go to **Admin → Products** at `/admin/ecommerce/products` or locate the item in the **Recently Edited Products** widget.
   </Step>
   <Step title="Open the Duplicate Modal">
-    Click the **Copy** button on any product row. A **slide-over modal** opens on the right side of the screen.
+    Click **Duplicate** on the product row (or in the Recently Edited Products widget). A **centered overlay modal** opens.
   </Step>
-  <Step title="Review the Pre-Filled Title">
-    The new product title is pre-filled as:
-
-    ```text
-    "{Original Title} - Copy {Random4Hex}"
-    ```
-
-    For example: `"Blue Denim Jacket - Copy A3F1"`. This is fully editable before saving.
+  <Step title="Review or Edit the Title & Live SEO Slug">
+    The title is pre-filled as `"{Original Title} - Copy {Random4Hex}"` (e.g., `"Blue Denim Jacket - Copy A3F1"`), and the slug is pre-filled as `"{original-slug}-copy-{randomHex}"`. Editing the title automatically triggers a **live debounced slug update**, and slug uniqueness is validated before submission.
   </Step>
-  <Step title="Review the Pre-Filled SEO Slug">
-    The slug is pre-filled as:
-
-    ```text
-    "{original-slug}-copy-{randomHex}"
-    ```
-
-    The slug is **validated for uniqueness** before the form can be submitted — no two products can share the same slug.
-  </Step>
-  <Step title="Toggle Variant & Image Duplication">
-    The **"Duplicate All Variants, Inventory & Images"** toggle is **checked by default**. Leave it enabled to perform a full deep-copy. Uncheck it to create a new product shell with only the base product data.
+  <Step title="Choose Variant & Image Duplication">
+    **Duplicate All Variants, Inventory & Images** is **checked by default** for a full deep copy. If you **uncheck** it, Site Store Pro still creates **1 default base variant** (`{SLUG}-DEF-{4UPPER}`, `$0.00`, `charge_tax = 1`) paired with a zero-stock inventory record so the new product remains structurally valid.
   </Step>
   <Step title="Save">
-    Click **Save**. The duplication runs inside an **atomic database transaction** — if any part of the process fails, the entire operation is rolled back and no partial data is created.
+    Click **Save**. The entire clone executes inside an **atomic database transaction** — if any step fails, every change rolls back cleanly.
   </Step>
 </Steps>
 
@@ -45,89 +36,76 @@ The product duplication tool in Site Store Pro lets you create a full deep-copy 
 
 ## What Gets Duplicated
 
-A full duplication copies every piece of data associated with the source product. The table below documents exactly what is cloned:
-
 <Accordion title="Base Product Record">
-  | Field | Duplicated |
+  | Field Group | Duplicated |
   | --- | --- |
-  | Short description | ✅ |
-  | Long description | ✅ |
-  | Meta tags (SEO title, description, keywords) | ✅ |
-  | Shipping rules | ✅ |
-  | Digital download settings | ✅ |
-  | Max quantities (`max_qty`) | ✅ |
-  | Standalone purchase rules (`standalone_purchase`) | ✅ |
-  | Checkout redirect (`checkout_redirect`) | ✅ |
-  | Page layout type | ✅ |
-  | Review settings (enabled/disabled) | ✅ |
+  | Core descriptions (`short_description`, `long_description`, `search_description`, `quick_shop_description`) | Yes |
+  | Key Feature Bullet Points (`bullet_point_1`–`bullet_point_4`) | Yes |
+  | SEO Meta Tags (`meta_title`, `meta_description`) | Yes |
+  | Active status (`active`) & Search Visibility (`show_in_results`) | Yes |
+  | Search Index Keywords & Lock (`product_search_index`, `product_search_index_locked`) | Yes |
+  | Checkout & Quantity Rules (`max_qty`, `standalone_purchase`, `checkout_redirect`, `dependent_variants`, `show_item_total`) | Yes |
+  | Layout, Gallery & Video (`product_page_layout`, `product_video_embed`, `variant_label`, `lock_mobile_gallery`, gallery/thumbnail/price display flags) | Yes |
+  | Direct Order Matrix (`enable_multi_variant_add` & layout) | Yes |
+  | Quick Shop Modal (`quick_shop_active`, `quick_shop_label`) | Yes |
+  | Cart & Order Item Title Display Overrides (SKU, Part No, Variant Name) | Yes |
+  | Donation / Bill Pay settings (mode, min/max, preset amounts) | Yes |
+  | Post-Order Redirect (`completion_redirect`, `completion_redirect_label`) | Yes |
+  | Out-of-Stock Alert (`inventory_alert_id`) & Review Toggle | Yes |
 </Accordion>
 
 <Accordion title="Taxonomy & Relationships">
   | Data | Duplicated |
   | --- | --- |
-  | Category assignments | ✅ All associated categories |
-  | Cross-selling links | ✅ All cross-sell recommendations |
+  | Category assignments | Yes — all assigned categories |
+  | Cross-selling links | Yes — all cross-sell entries and display settings |
 </Accordion>
 
 <Accordion title="Product Customization Fields">
-  All **custom checkout input fields** (text inputs, selects, radio groups, checkboxes, multi-selects) and their associated **selectable choices and price surcharges** are fully cloned onto the new product.
+  All **Product Customization Fields** (`text`, `textarea`, `select`, `radio`, `checkbox`, `multiselect`) along with their selectable choices, retail/wholesale surcharges, and `charge_tax` settings are cloned onto the new product.
 </Accordion>
 
 <Accordion title="Pricing Variants">
-  New variant records are created with all pricing fields intact:
+  When **Duplicate All Variants, Inventory & Images** is checked, all variants are cloned with:
 
-  - `public_price`, `wholesale_price`, `sale_price`
-  - `variant_fee`, `wholesale_variant_fee`
-  - `charge_tax` settings
-  - Payment processor IDs (Paddle and Stripe)
-  - Download expiration and max-download limits
-  - Personalization / gift wrapping configuration
-
-  Each duplicated variant receives a **guaranteed unique SKU** — for example `SKU-COPY-WXYZ` — generated automatically.
+  - `public_price`, `wholesale_price`, `sale_price`, `on_sale`, sale dates, `variant_fee`, `wholesale_variant_fee`
+  - `charge_tax`, shipping dimensions, marketplace settings
+  - Payment processor subscription IDs (Stripe, Paddle, PayPal)
+  - Digital download settings, expiration, and max-download limits
+  - Personalization / gift wrapping settings
+  - Guaranteed unique auto-generated SKUs (e.g., `SKU-COPY-WXYZ`)
 </Accordion>
 
 <Accordion title="Stock & Inventory">
-  Inventory records are cloned per variant, preserving:
+  Each cloned variant receives a copy of its primary `products_inventory` record:
 
   - `quantity_available` (shelf stock)
   - `warehouse_stock_level`
   - `reserved_stock`
-  - `location_id` (warehouse location assignments)
+  - `location_id` and `use_warehouse_stock`
+
+  <Note>
+    Child **`product_inventory_warehouses`** rows are **not** cloned during product duplication. Re-add child facility stock levels on the duplicated variants if needed.
+  </Note>
 </Accordion>
 
 <Accordion title="Image Galleries">
-  All image sets are duplicated, preserving:
-
-  - Thumbnail, main image, and zoom image paths
-  - CDN URL references
-  - `image_url_source` flags (direct URL vs. local disk)
-  - `image_alt` text and `zoom_label` captions
-  - Search image flags and active/inactive status
+  All image sets are duplicated, preserving thumbnail, main, and zoom paths, CDN URLs, `image_url_source`, `image_s3`, `image_alt`, `zoom_label`, search flag, and active status.
 </Accordion>
 
 <Accordion title="Quantity Discounts & Event Details">
   | Record Type | Duplicated |
   | --- | --- |
-  | Quantity discount break tiers (volume price steps) | ✅ |
-  | Event / calendar session details (dates, labels, locations) | ✅ |
+  | Quantity discount break tiers | Yes |
+  | Event / calendar session details (`product_variant_events`) | Yes |
 </Accordion>
-
----
-
-## Unique SKU Generation
-
-Site Store Pro guarantees that every duplicated variant receives a unique SKU automatically. You do **not** need to manually enter or modify SKUs after duplication.
-
-<Tip>
-  After duplication, the new product is created in **draft / inactive** state by default. Review all fields — especially pricing, SEO slug, and inventory — before publishing the duplicated product to the storefront.
-</Tip>
 
 ---
 
 ## Atomic Transaction Safety
 
-The entire duplication process — base product, variants, inventory, images, categories, custom fields, cross-sells, discounts, and events — runs inside a **single atomic database transaction**.
+The entire duplication — base product, variants, primary inventory, image sets, categories, customization fields, cross-sells, quantity breaks, and event sessions — runs inside a **single atomic database transaction**.
 
 <Note>
-  If any step in the duplication fails (e.g. a unique constraint violation, a disk write error for images), the transaction is **fully rolled back**. No partial product, orphaned variant, or incomplete image record will be left in the database.
+  If any step fails (for example, a unique constraint collision or database write error), the entire transaction rolls back cleanly so no orphaned variants or partial records remain.
 </Note>

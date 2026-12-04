@@ -1,199 +1,212 @@
 ---
 title: "Discount Engine: Coupons, BOGO, and Stacking Rules"
 sidebarTitle: "Discounts"
-description: "Set up and manage discounts in Site Store Pro — coupons, item-specific rules, BOGO deals, category promos, wholesale pricing, and stacking configuration."
+description: "Set up and manage discounts in Site Store Pro — coupons, single-use gift certificates, item-specific rules, BOGO deals, category promos, wholesale pricing, and stacking configuration."
 ---
 
-Site Store Pro's discount engine supports a wide range of promotional strategies — from coupon codes and BOGO deals to category-wide promos and wholesale pricing tiers. Discounts execute in a fixed two-tier priority sequence (item-level first, then order subtotal), with global stacking rules controlled from `/admin/ecommerce/discounts/config`. All discount types are managed from the hub at `/admin/ecommerce/discounts`.
+Site Store Pro's discount engine supports coupon codes, single-use gift certificates, Buy X Get Y (BOGO) promotions, item-specific sales, quantity breaks, category/brand promotions, and wholesale pricing tiers. Manage all rules from `/admin/discounts` and control storewide discount settings from `/admin/discounts/config`.
 
-## Admin Routes
+## Admin routes
 
 | Action | Path |
 | --- | --- |
-| All Discounts Hub | `GET /admin/ecommerce/discounts` |
-| Create New Discount | `GET /admin/ecommerce/discounts/create` |
-| Edit Discount | `GET /admin/ecommerce/discounts/{id}/edit` |
-| Storewide Configuration | `GET /admin/ecommerce/discounts/config` |
+| **All Discounts Hub** | `GET /admin/discounts` |
+| **Create New Discount** | `GET /admin/discounts/create` |
+| **Edit Discount** | `GET /admin/discounts/{id}/edit` |
+| **Storewide Configuration** | `GET /admin/discounts/config` |
 
-The hub lists all discount types — **Coupons, Item Specifics, Category/Brand Promos, BOGOs, Customer Preferred** — with search and pagination at **25 per page**.
+### Hub tabs and pagination
 
----
+The discounts hub at `/admin/discounts` paginates at **10 per page** with search filtering and two query-string tabs:
 
-## Priority Sequence Execution
-
-Discounts are applied in a fixed two-tier sequence. The engine processes **Item-Level** deductions first, then **Order Sub-Total** deductions.
-
-### Tier 1 — Individual Item Discounts
-
-Applied per line item in this order:
-
-<Steps>
-  <Step title="Category & Brand Level">
-    Category or brand-wide promotional price rules.
-  </Step>
-  <Step title="Item Specific">
-    Discount targeting a single product SKU.
-  </Step>
-  <Step title="Special Sale Price">
-    Direct sale/clearance price override on the product.
-  </Step>
-  <Step title="Item Quantity Breaks">
-    Volume-based price tiers (buy more, pay less per unit).
-  </Step>
-  <Step title="Wholesale Price">
-    Wholesale-specific price for customers with `role_id = 2`.
-  </Step>
-</Steps>
-
-### Tier 2 — Order Sub-Total Discounts
-
-Applied to the running subtotal after Tier 1:
-
-<Steps>
-  <Step title="Coupon Code">
-    Customer-entered promo code validated against cart constraints.
-  </Step>
-  <Step title="General Order Discount">
-    Storewide or segment-wide automatic deduction.
-  </Step>
-  <Step title="Preferred Customer Discount">
-    Discount for accounts flagged as preferred customers.
-  </Step>
-  <Step title="New User Promo">
-    One-time discount for first-time registrants.
-  </Step>
-</Steps>
+| Tab | Query Parameter | Behavior |
+| --- | --- | --- |
+| **Standard Discounts & Promo Codes** | `?activeTab=standard` | Manages coupons, item-specific rules, category/brand promos, BOGO deals, quantity breaks, preferred customer rules, and new customer discounts |
+| **Single-Use Gift Certificates** | `?activeTab=certificates` | Manages single-use gift certificate codes that automatically deactivate and increment `times_redeemed` as soon as an order completes |
 
 ---
 
-## Stacking Configuration
+## Priority sequence execution
 
-Navigate to **Admin → Discounts → Config** (`/admin/ecommerce/discounts/config`) to set the global stacking rule.
+The discount engine evaluates deductions in two fixed tiers: **Tier 1 (Item-Level)** first, followed by **Tier 2 (Order Sub-Total)**.
+
+### Tier 1 — Individual item discounts (last-applicable-wins)
+
+Tier 1 rules evaluate per line item in a strict **last-applicable-wins** override sequence. When multiple Tier 1 rules apply to the same product, each later step overrides the earlier price:
+
+<Steps>
+  <Step title="Category and brand level">
+    Promotions targeting a product's direct category or brand.
+  </Step>
+  <Step title="Item specific">
+    Discounts targeting a single product.
+  </Step>
+  <Step title="Special sale price">
+    Direct sale/clearance price override on the product. **Skipped automatically for wholesale accounts (`role_id = 2`).**
+  </Step>
+  <Step title="Quantity break">
+    Volume-based tiered pricing based on line-item quantity.
+  </Step>
+  <Step title="Wholesale price">
+    Wholesale price tier applied for customers with `role_id = 2`.
+  </Step>
+</Steps>
+
+#### Tier 1 exclusions
+
+- **Donation and Bill Pay items** bypass all item-level discounts so custom customer-entered amounts remain untouched.
+- **Stripe Trial variants** override the calculated item price to honor the trial pricing configuration.
+
+### Tier 2 — Order sub-total discounts
+
+After Tier 1 calculates line-item totals, the engine evaluates Tier 2 order-level discounts in the fixed priority order `[1, 3, 2, 4]`:
+
+<Steps>
+  <Step title="Coupon code (Type 1)">
+    Customer-entered promo code or gift certificate validated against cart constraints.
+  </Step>
+  <Step title="Preferred customer discount (Type 3)">
+    Automatic discount for accounts flagged as preferred customers.
+  </Step>
+  <Step title="General / value-based order discount (Type 2)">
+    Storewide or threshold-based automatic order discount.
+  </Step>
+  <Step title="New customer discount (Type 4)">
+    One-time discount for eligible first-time customers.
+  </Step>
+</Steps>
+
+---
+
+## Storewide discount configuration
+
+Navigate to **Admin → Discounts → Config** (`/admin/discounts/config`) to manage stacking behavior and master discount switches.
+
+### Stacking mode (`allow_multiple_order_discounts`)
 
 | Mode | Behavior |
 | --- | --- |
-| **One At A Time** | Only the single highest-value discount is applied |
-| **Stacked** | All qualifying discounts are applied cumulatively |
+| **Single Selection (Off)** | Stops at the **first** qualifying Tier 2 discount in priority order `[1, 3, 2, 4]` (Coupon Code → Preferred Customer → General Order Discount → New Customer) |
+| **Cumulative (On)** | Stacks all qualifying Tier 2 order-level discounts together |
 
 <Info>
-  The stacking rule applies to Tier 2 (Order Sub-Total) discounts. Tier 1 item-level deductions are always evaluated independently per line item.
+  `allow_multiple_order_discounts` governs Tier 2 (Order Sub-Total) discounts only. Single Selection does not pick the "highest-value" discount — it applies the first qualifying rule in `[1, 3, 2, 4]` priority order.
 </Info>
 
----
+### Master discount type toggles
 
-## Tax and Shipping Exclusions
+Enable or disable entire discount classes storewide from `/admin/discounts/config`:
 
-- All discount deductions are applied **before** sales tax and shipping costs are calculated.
-- Promotional coupons can grant **Free Shipping** when the coupon's `free_shipping` flag is set to `true`.
-
----
-
-## Coupon Filter Validation
-
-When a customer applies a coupon code, the engine validates it against all configured constraints:
-
-| Constraint | Description |
+| Setting Key | Controls |
 | --- | --- |
-| Order Minimum Total | Coupon rejected if cart subtotal is below threshold |
-| Order Maximum Total | Coupon rejected if cart subtotal exceeds cap |
-| Weight Constraints | Rejected if total cart weight is outside the allowed range |
-| Quantity Ranges | Rejected if item count is outside allowed min/max |
-| Wholesale Settings | Optionally blocked for wholesale accounts (see Wholesale Constraints) |
+| `category_discounts` | Category and brand-level discounts |
+| `item_specific` | Item-specific product discounts |
+| `quantity_based` | Item quantity break tiers |
+| `coupon_codes` | Customer-entered coupon codes and promo codes |
+| `value_based` | General order subtotal / value-based discounts |
+| `preferred_customers` | Preferred customer discounts |
+| `new_customer_discount` | New customer welcome discounts |
 
-### Dynamic Auto-Rejection
+### Wholesale targeting
+
+Wholesale eligibility is controlled **per discount** using the `wholesale_only` setting on individual discount records (there is no global wholesale bypass toggle in `/admin/discounts/config`). Customers with `role_id = 2` receive wholesale pricing during Tier 1 evaluation and automatically skip Special Sale overrides.
+
+---
+
+## Coupon entry position on storefront
+
+Configure where customers see the discount/coupon code form in `/admin/settings` using the **`coupon_entry_position`** setting:
+
+| Value | Storefront Placement |
+| --- | --- |
+| `checkout` | Cart / initial checkout step (**default**) |
+| `billing` | Billing and review step (`/checkout/review`) |
+| `both` | Both the cart/checkout step and the billing/review step |
+| `none` | Hides the coupon input form across the storefront |
+
+<Note>
+  When a customer applies or removes a coupon code on `/checkout/review`, Site Store Pro automatically recalculates the order summary and refreshes payment gateway totals (Stripe, PayPal, Paddle) before payment capture.
+</Note>
+
+---
+
+## Tax, shipping, and coupon validation
+
+- All discount deductions apply **before** sales tax and shipping calculations.
+- Coupons with `free_shipping = true` waive shipping costs at checkout.
+
+### Coupon filter validation
+
+When a customer submits a coupon code, the engine checks every configured constraint:
+
+| Constraint | Validation Rule |
+| --- | --- |
+| **Order Minimum Total** | Rejected if the cart subtotal is below the threshold |
+| **Order Maximum Total** | Rejected if the cart subtotal exceeds the cap |
+| **Weight Constraints** | Rejected if total cart weight falls outside the allowed range |
+| **Quantity Ranges** | Rejected if item count falls outside allowed min/max bounds |
+| **Wholesale Scope** | Restricted when `wholesale_only` is configured on the discount |
 
 <Warning>
-  If the customer modifies their cart **after** applying a coupon — removing items, changing quantities — and the updated subtotal or weight falls outside the coupon's constraints, the coupon is **automatically cleared from the session**. The customer is notified and must re-enter the code if the cart again qualifies.
+  **Dynamic auto-rejection:** If a customer removes items or edits quantities **after** applying a coupon and the updated cart no longer meets the coupon's constraints, the coupon is automatically cleared from the session and the customer is notified.
 </Warning>
 
 ---
 
-## Brand or Category Rules
+## Category and brand rules
 
-### Cascading Category Discounts
-
-Category-level discount rules **check recursive nested ancestor relations**. A discount applied to a parent category automatically cascades to all subcategories at every depth level.
-
-```text
-Electronics (discounted)
-  └── Laptops         ← inherits discount
-        └── Gaming Laptops  ← inherits discount
-```
-
-### Live Search Selectors
-
-Admin forms for targeting **Brand** and **Category** use debounced live search inputs. Results filter as you type — optimized for stores with large product catalogs. No full page reload required.
+- **Direct category membership:** Category discounts match products directly assigned to the selected category (they do **not** recursively traverse ancestor/parent categories). Assign discounts directly to each category you want included.
+- **Live search selectors:** Admin discount forms use debounced live search inputs for selecting products, brands, and categories without reloading the page.
 
 ---
 
 ## Buy X Get Y (BOGO)
 
-### Configuration
+Create a BOGO promotion at `/admin/discounts/create` using these fields:
 
-Set up a BOGO deal from **Admin → Discounts → Create** by selecting the BOGO type:
-
-- **Trigger Product (Buy X):** the product the customer must add to qualify the deal.
-- **Target Product (Get Y):** the product the customer receives at the discounted or free price.
-
-Both product selectors use **debounced live search** for fast lookup across large catalogs.
-
-### Target Isolation
-
-Once a BOGO deal triggers in the cart:
-
-- The target item is **locked** with `is_bogo_target = true` in the cart metadata.
-- Manual quantity adjustment on the locked target item is **blocked** — the BOGO quantity is managed by the engine, not the customer.
-
-<Note>
-  Target isolation prevents customers from artificially inflating the discounted quantity by manually editing the cart.
-</Note>
-
----
-
-## Dynamic Promo Info on Storefront Product Page
-
-When the **Show Promo Info on Detail Page** toggle is enabled for a discount, a custom promotional message (edited with the built-in TinyMCE editor) appears on the public product detail view.
-
-The promotional text displays when **any** of the following conditions are true:
-
-| Condition | Match |
+| Field | Purpose |
 | --- | --- |
-| Product ID matches an **Item-Specific** target | Direct SKU match |
-| Product is the **Buy X** trigger of a BOGO | Trigger product |
-| Product is the **Get Y** target of a BOGO | Target product |
-| Product belongs to a targeted **Brand or Category** | Inherited match |
+| `buy_x_get_y` | Enables Buy X Get Y rule evaluation |
+| `free_range1` | Required trigger quantity (**Buy X**) |
+| `free_range2` | Reward quantity (**Get Y**) |
+| `product_id_y` | Target reward product selected via live search (**Get Y product**) |
+| `product_y_percent` | Percentage discount applied to Target Product Y (e.g., `100` for free, `50` for 50% off) |
+| `bogo_cart_text` | Custom promotional label displayed alongside the BOGO item in the cart |
+
+### Target isolation
+
+Once a BOGO rule triggers in the cart:
+
+- The reward line item is flagged with `is_bogo_target = true` in cart metadata.
+- Customers cannot manually increase or edit the quantity of the locked BOGO reward row — the engine manages it automatically.
 
 ---
 
-## Wholesale Constraints
+## Dynamic promo info on storefront product pages
 
-- Customers with `role_id = 2` receive **wholesale-specific prices** as configured in the discount engine.
-- The **storewide config** (`/admin/ecommerce/discounts/config`) includes a toggle to **bypass coupons and promotional discounts** for wholesale accounts entirely.
+Enable the **`show_get_x_free`** toggle to display custom promotional messaging (formatted with TinyMCE) directly on the public product detail page.
 
-<Warning>
-  When wholesale bypass is enabled, wholesale customers will not see coupon or promo fields at checkout, and no Tier 2 sub-total discounts will apply to their orders.
-</Warning>
+- In the admin editor UI, the `show_get_x_free` toggle is available for discount types **5, 6, and 7**.
+- `DiscountService` also supports rendering promo info for discount type **1** (coupon codes) when a specific `product_id` is linked.
+
+Promotional text appears on a product page when the product matches an item-specific target, is the **Buy X** trigger or **Get Y** target of a BOGO deal, or directly belongs to a targeted brand or category.
 
 ---
 
-## Discount Creator Features
+## Discount creator tools
 
-When creating or editing any discount at `/admin/ecommerce/discounts/create`, the following tools are available:
+When creating or editing a discount at `/admin/discounts/create` or `/admin/discounts/{id}/edit`:
 
-<CardGroup cols={2}>
+<CardGroup cols={3}>
   <Card title="Date Range Picker" icon="calendar">
-    Set a precise start date and end date for the promotion. The discount deactivates automatically after the end date.
+    Schedule exact start and end dates. Promotions deactivate automatically after the end date passes.
   </Card>
 
   <Card title="Live Search Selectors" icon="magnifying-glass">
-    Debounced live search for Products, Brands, and Categories — no manual ID lookup required.
+    Find products, brands, and categories with debounced live search instead of manual ID lookup.
   </Card>
 
-  <Card title="Buy-X-Get-Y Setup" icon="tag">
-    Select trigger product and target product, set the BOGO quantity, and configure the discount amount or free-item logic.
-  </Card>
-
-  <Card title="Custom S3 Image Override" icon="image">
-    Supply a custom S3 bucket, key, and credentials for discount-specific promotional images, independent of the global S3 configuration.
+  <Card title="Buy-X-Get-Y Builder" icon="tag">
+    Configure `free_range1`, `free_range2`, `product_id_y`, `product_y_percent`, and `bogo_cart_text` in one workflow.
   </Card>
 </CardGroup>

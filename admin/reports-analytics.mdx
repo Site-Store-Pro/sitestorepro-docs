@@ -1,0 +1,137 @@
+---
+title: "Site Store Pro Admin: Reports & Analytics"
+sidebarTitle: "Reports & Analytics"
+description: "Track store performance and export business data from /admin/reports — 6 interactive analytics reports and 6 CSV/Excel export reports powered by PhpSpreadsheet."
+---
+
+Analyze revenue trends, cart conversion, subscriptions, customer spend, and product performance — and stream clean CSV or Excel (`.xlsx`) exports — from the centralized **Reports & Analytics** workspace at `/admin/reports`.
+
+## Access and shared date range filters
+
+```http
+GET /admin/reports
+```
+
+<Info>
+  Access to `/admin/reports` is restricted to **Admin** and **Order Processor** roles.
+</Info>
+
+### Shared date range presets (`HasDateRangeFilters`)
+
+All six interactive analytics tabs share the `HasDateRangeFilters` selector so you can switch windows consistently across reports:
+
+| Preset | Window |
+| --- | --- |
+| `30d` | Last 30 days (**default**) |
+| `60d` | Last 60 days |
+| `90d` | Last 90 days |
+| `120d` | Last 120 days |
+| `YTD` | January 1 through today |
+| `Custom` | Any custom start and end date |
+
+---
+
+## Interactive analytics reports (6 tabs)
+
+Five of these interactive widgets are also embedded directly on `/admin/dashboard` with their own independent date filters.
+
+### 1. Order activity and revenue
+
+Tracks storewide sales momentum over the selected period (also embedded on `/admin/dashboard`):
+
+- **KPI summary cards:** **Total Revenue**, **Total Orders**, and **Average Order Value (AOV)**.
+- **Dual-series SVG chart:** Plots order volume and revenue trends side by side across the active date window.
+
+### 2. Subscriptions and recurring billing
+
+Monitor recurring billing agreements across **Stripe**, **Paddle**, and **PayPal**:
+
+- **Four KPI cards:** Total Subscriptions, Active Subscriptions, Cancelled Subscriptions, and Active Recurring Value.
+- **Search and filters:** Search by item name, subscription plan ID, invoice number, customer name, or customer email; filter by **Status** (`All`, `Active`, `Cancelled`) and **Provider** (`All`, `Stripe`, `Paddle`, `PayPal`).
+- **Paginated table (15 per page):** Expand any row to inspect linked payment history (`order_payments`) or click **Cancel Subscription** inline to terminate an active subscription directly through the payment provider.
+- **12-column CSV & Excel (`.xlsx`) export:** Streams `Order ID`, `Invoice No`, `Order Date`, `Customer Name`, `Customer Email`, `Product / Plan`, `Billing Provider`, `Subscription ID / Agreement`, `Recurring Amount`, `Active Status`, `Total Payments Recorded`, and `Total Paid`.
+
+### 3. Completed vs. abandoned carts
+
+Compares converted orders against uncompleted cart sessions (also embedded on `/admin/dashboard`):
+
+- Displays **Completed Orders**, **Abandoned Sessions**, **Total Sessions**, and **Conversion %**.
+- Renders a proportional split bar chart visualizing completion versus abandonment.
+
+### 4. Cart funnel conversion
+
+Visualizes shopper drop-off across a **3-step conversion funnel** (also embedded on `/admin/dashboard`), including a dedicated **Guest vs. Registered** breakdown of abandoned carts so you can pinpoint checkout friction.
+
+### 5. Customer spend distribution
+
+Highlights your **Highest Top 5** and **Lowest Top 5** spending customers over the active date range (also embedded on `/admin/dashboard`). Each customer row links directly to `/admin/users/{id}` for rapid account lookup.
+
+### 6. Top products performance
+
+Ranks your **Top 5** and **Bottom 5** selling products by unit quantity and total revenue (also embedded on `/admin/dashboard`). Each product row links directly to its admin product edit screen.
+
+---
+
+## Data export reports (6 tabs)
+
+All six export tabs support streaming both **CSV (`.csv`)** and **Excel (`.xlsx`)** files generated server-side via **PhpSpreadsheet**.
+
+### 7. Order export report
+
+Filter by **Start Date** and **End Date** (defaults to the last 30 days) and export **23 line-item columns** covering every order and line item:
+
+| Category | Exported Columns |
+| --- | --- |
+| **Order metadata** | `Order ID`, `Invoice No`, `External ID`, `Order Date`, `Order Status` |
+| **Customer & shipping** | `Customer Name`, `Customer Email`, `Shipping Address`, `Shipping City`, `Shipping State`, `Shipping Postal Code`, `Shipping Country` |
+| **Line item details** | `Line Item Name`, `Variant / SKU`, `Item Quantity`, `Unit Price`, `Line Total` |
+| **Financial totals** | `Order Subtotal`, `Shipping Amount`, `Handling Amount`, `Tax Amount`, `Discounts Applied`, `Order Total` |
+
+### 8. Sales tax / VAT audit report
+
+Filter by **Date Range**, **Country**, and **State / Province** (automatically populated when **US** or **CA** is selected):
+
+- **Live summary & preview:** Displays live **Taxable Sales Total**, **Tax Collected Total**, and an on-screen preview table of matching orders before you download.
+- **11-column export:** Streams `Order ID`, `Invoice No`, `Order Date`, `Customer Name`, `Customer Email`, `Shipping Country`, `Shipping State`, `Taxable Subtotal`, `Tax Rate / Method` (calculated effective tax rate percentage), `Tax / VAT Amount`, and `Order Total`.
+
+### 9. Products catalog and marketplace feeds export
+
+Three specialized product exports share this tab, each supporting `.csv` and `.xlsx`:
+
+<AccordionGroup>
+  <Accordion title="Full catalog export (17 columns — Bulk Import compatible)">
+    Matches the exact 17-column schema expected by Site Store Pro's Bulk Product Importer:
+
+    `Title`, `Short Description`, `Long Description`, `Category`, `Brand`, `Public Price`, `Wholesale Price`, `Thumbnail URL`, `Main Image URL`, `Zoom Images URL`, `Image Source Type`, `Variant SKU`, `Variant Name`, `Variant Attributes`, `Variant Price`, `Variant Wholesale Price`, `Stock Quantity`.
+  </Accordion>
+
+  <Accordion title="Amazon marketplace feed export (9 columns)">
+    Exports variants flagged with `amazon_product = true` and respects the `hide_zero_price_variants` store setting:
+
+    `SKU`, `Title`, `long_description`, `Price`, `ASIN`, `amazon_bullet_points`, `amazon_item_type`, `amazon_condition`, `amazon_category`.
+  </Accordion>
+
+  <Accordion title="eBay marketplace feed export (10 columns)">
+    Exports variants flagged with `ebay_product = true` and respects the `hide_zero_price_variants` store setting:
+
+    `SKU`, `Title`, `long_description`, `Price`, `eBay_category_id`, `eBay_listing_type`, `ebay_options`, `ebay_shipping_profile_id`, `ebay_return_policy_id`, `ebay_category`.
+  </Accordion>
+</AccordionGroup>
+
+### 10. Multi-warehouse inventory export
+
+Streams **10 inventory columns** across every tracked SKU, including pipe-delimited (`|`) child warehouse facilities and quantities:
+
+`Product Title`, `SKU`, `Shelf Stock (Available)`, `Primary Warehouse Facility`, `Primary Warehouse Code`, `Main Warehouse Stock`, `Use Warehouse Stock`, `Reserved Stock`, `Child Warehouse Locations & Quantities` (formatted as `Facility Name (CODE): qty | ...`), and `Calculated Total Available Stock`.
+
+### 11. Customers export — retail and wholesale
+
+Streams **6 columns** covering retail customers (`role_id = 1`), wholesale accounts (`role_id = 2`), and any user with placed orders — automatically excluding non-buying staff accounts:
+
+`User ID`, `Full Name`, `Email`, `Account Role`, `Opt-in Status`, `Registered Date`.
+
+### 12. Opt-in subscribers export
+
+Exports retail and wholesale customers where `opt_in = 1` in **5 email-platform-ready columns** that automatically split full names into first and last name fields:
+
+`Full Name`, `First Name`, `Last Name`, `Email`, `Opt-in Status`.

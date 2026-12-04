@@ -1,205 +1,158 @@
 ---
 title: "Browsing the Shop Catalog and Product Listings"
 sidebarTitle: "Shop Catalog"
-description: "Explore the Site Store Pro catalog: filter by category or brand, toggle grid/list view, set pagination, and enable the optional advanced search filtering panel."
+description: "Explore the Site Store Pro catalog: live search, sorting, Quick-Shop modal, one-click Buy Now, Grid/List view persistence, Advanced Filters, and Shop Display settings."
 ---
 
 ## Overview
 
-The Site Store Pro shop catalog (`GET /shop`) is the primary product discovery surface for your customers. It combines real-time search, category and brand filtering, flexible pagination, and optional advanced filtering into a single, cohesive experience. All filters can work simultaneously and the resulting state is reflected in a shareable URL.
+The Site Store Pro shop catalog (`GET /shop`) is the primary product discovery surface for your customers. It combines deferred high-speed rendering (`readyToLoad`), real-time search, category and brand filtering, multi-criteria sorting, a Quick-Shop modal, one-click Buy Now, and optional Advanced Search Filtering — all synchronized to shareable, canonicalized URLs.
 
 ---
 
-## Catalog Route & Live Search
+## Catalog Route, Live Search & One-Click Actions
 
 <Info>
-  The main catalog is available at `GET /shop`. All query parameters are sanitized server-side before any database interaction.
+  The main catalog is available at `GET /shop`. All query parameters are sanitized server-side before database execution.
 </Info>
 
-Customers land on a paginated, searchable grid of all active products. A persistent search input at the top of the page delivers live results as they type — no page reload required. The catalog reacts instantly to any combination of:
+- **Deferred Initial Load (`readyToLoad`):** The catalog shell renders immediately and hydrates product results cleanly for fast perceived load times.
+- **Live Search:** Filter instantly by keyword across product titles, descriptions, search index keywords, and SKUs alongside category, brand, price, and attribute filters.
+- **One-Click `buyNow(variantId)`:** Eligible single-variant products without required customization fields or donation inputs can be added straight to cart directly from catalog cards.
+- **Return-to-Search Session Tracking:** Every catalog view records the shopper's current filter/search URL in session so product detail pages can offer a one-click **Return to Search Results** link.
+- **Google Analytics 4 (`view_item_list`):** Automatically fires a GA4 `view_item_list` event whenever catalog product listings render.
 
-- Free-text keyword search
-- Category selection
-- Brand selection
-- Price range (when Advanced Search is enabled)
-- Variant attribute values (when Advanced Search is enabled)
+---
+
+## Product Sorting
+
+Shoppers can reorder results using the toolbar sort menu (synchronized via the `sort` query parameter):
+
+| `sort` Value | Ordering |
+| --- | --- |
+| `price_asc` | Price: Low to High |
+| `price_desc` | Price: High to Low |
+| `title_asc` | Title: A to Z |
+| `title_desc` | Title: Z to A |
+| `rating_desc` | Rating: Highest First |
+| `rating_asc` | Rating: Lowest First |
 
 ---
 
 ## Grid / List View Toggle
 
-Customers can switch between two display modes using the toggle in the catalog toolbar:
+Customers can switch between **Grid** (multi-column cards) and **List** (horizontal rows with descriptions) from the catalog toolbar.
 
-| Mode | Layout | Best For |
-| --- | --- | --- |
-| **Grid** | Cards arranged in columns | Browsing visually rich product photos |
-| **List** | Horizontal rows with descriptions | Comparing specs or text-heavy products |
-
-The selected mode is preserved during the session. No configuration is required — both views are always available.
+The selected view mode is persisted across both the **current session** and a **30-day cookie** (`catalog_view_mode`) so returning visitors keep their preferred layout.
 
 ---
 
 ## Pagination
 
-A dropdown control lets shoppers choose how many products appear per page. The `perPage` query parameter is validated against a strict server-side whitelist — values outside the list are rejected and reset to the default.
+The `perPage` dropdown lets shoppers choose how many products appear per page. The parameter is validated against a strict server-side whitelist — any invalid value resets to the default **`16`**.
 
 <CodeGroup>
 
-```text Allowed perPage Values
-5 | 10 | 15 | 25 | 50 | 75 | 100
+```text Allowed perPage Values (Default: 16)
+4 | 8 | 16 | 20 | 24 | 30 | 48 | 64 | 96
 ```
 
 ```text Example URL
-GET /shop?perPage=25&page=2
+GET /shop?perPage=24&sort=price_asc&page=2
 ```
 
 </CodeGroup>
 
-<Warning>
-  Arbitrary `perPage` values (e.g. `?perPage=999`) are silently sanitized to the nearest allowed value. This prevents denial-of-service through oversized queries.
-</Warning>
+---
+
+## Quick-Shop Modal (`QuickShopModal`)
+
+Products with **Quick Shop** enabled (`quick_shop_active`) render a Quick Shop trigger button on catalog cards (customizable via `quick_shop_label`) that dispatches `open-quick-shop` / `openQuickShop`.
+
+Inside the modal, shoppers get a full in-place purchase experience without leaving the catalog:
+
+- Supports all **6** product page layouts and optional **Quick Shop Modal Short Description**
+- Dependent variant selectors (`dependent_variants`) and **Direct Order Matrix** (`enable_multi_variant_add`)
+- Product customization fields and variant personalization inputs
+- Donation / Bill Pay amount entry and **Stripe Trial** pricing labels
+- Full real-time stock, standalone-purchase, and mixed-subscription guards
+- Direct **View Full Details** link to `/items/{seo_slug}`
 
 ---
 
-## Product Image Orientation
+## Hierarchical Categories, Brands & Exclusive Header Banners
 
-Admins control the aspect ratio used for all product card thumbnails across the catalog. The setting is found at:
+### Category & Brand Landing Pages
 
-**Admin → Settings → Shop Display → Product Image Orientation**
-
-| Setting | Aspect Ratio Class | Object Fit | Best For |
-| --- | --- | --- | --- |
-| `16:9` Widescreen _(default)_ | `aspect-video` | `object-cover` | Landscape photography, banners |
-| `1:1` Square | `aspect-square` | `object-contain` | Studio product photos, apparel |
-
-<Tip>
-  Changes take effect immediately for all shoppers. The image cache is cleared automatically when you save the setting — no manual cache flush is needed.
-</Tip>
-
----
-
-## Hierarchical Category Navigation
-
-### Category Pages
-
-Each category has a dedicated SEO-friendly landing page:
-
-```text
-GET /section/{category_slug}
-```
-
-When a shopper is viewing a category page, a **contextual nested categories panel** appears in the sidebar or header area. Clicking a subcategory entry drills into that child category, updating the URL and filtering the product grid in place.
-
-**Example navigation path:**
-
-```text
-/section/electronics
-  └── /section/laptops
-        └── /section/gaming-laptops
-```
-
-### Dynamic Header & Descriptions
-
-Category and brand landing pages automatically replace the generic "Shop" title with the **database-stored name and description** for that entity. This means every category page has unique, SEO-relevant heading copy without any template changes.
-
-### Categories Mega-Menu
-
-The global site header includes a **recursive dropdown mega-menu** that reflects your category tree in real time:
-
-- Only categories with **at least one active product** are shown
-- Nested children render as indented sub-groups
-- Menu data is cached and invalidated automatically when categories or products change
-
----
-
-## Brand Filtering & Brand Pages
-
-### Brand Landing Pages
-
-Every brand has its own SEO-friendly page:
-
-```text
-GET /brands/{brand_slug}
-```
-
-Like category pages, brand pages display the brand's name, logo, and description from the database.
-
-### Brands Mega-Menu
-
-A dedicated **Brands panel** in the header shows all active brands with their logos and short descriptions:
-
-- **Desktop**: full slide-out or dropdown panel
-- **Mobile**: collapsible accordion within the mobile navigation drawer
-
-### Combined Brand & Category Filters
-
-Brand and category filters can be **active simultaneously**. When both are selected, products must satisfy both constraints (logical AND). The URL reflects the current state cleanly:
-
-| Active Filter | URL Pattern |
-| --- | --- |
-| Category only | `/section/notebooks` |
-| Brand only | `/brands/{slug}` |
-| Both active | `/shop?category=notebooks&brand=apple` |
-
-<Note>
-  When a brand filter is active, the subcategory options in the category panel are **dynamically narrowed** to only show subcategories that contain products from that brand. This prevents empty result pages.
-</Note>
+- **Category Pages:** `GET /section/{category_slug}` with contextual subcategory drill-down and recursive **Categories Mega-Menu** (showing only categories with active products).
+- **Brand Pages:** `GET /brands/{brand_slug}` with **Brands Mega-Menu** (desktop panel + mobile accordion).
+- **Exclusive Category / Brand Header Banner:** When viewing a single category or brand page, Site Store Pro displays that entity's dedicated **Header Image**, title, and description above the catalog grid.
+- **Combined Filters:** Selecting both a category and brand narrows subcategories dynamically to combinations containing products from that brand.
+- **Canonical URLs:** Category, brand, and filtered catalog pages emit clean canonical `<link rel="canonical">` tags to prevent duplicate-content SEO issues across sort and filter permutations.
 
 ---
 
 ## Advanced Shop Search Filtering
 
-<Info>
-  Advanced Search Filtering is **disabled by default**. Enable it via: **Admin → Settings → Shop Display → Enable Advanced Search Filtering Panel**
-
-  Admin setting key: `enable_advanced_shop_search`
-</Info>
-
-When enabled, a slide-out drawer replaces the basic filter bar with a comprehensive set of filtering tools. An **"Advanced Filters" button** appears in the catalog toolbar; an **active filter badge** shows the count of currently applied filters at a glance.
-
-### Available Filter Controls
+Enable the slide-out **Advanced Filters** drawer via **Admin → Settings → Shop Display** (`enable_advanced_shop_search` and `enable_advanced_shop_search_attributes`):
 
 <AccordionGroup>
   <Accordion title="Multi-Select Brand Checkboxes">
-    Shoppers can select one or more brands simultaneously. Results show products from **any** of the checked brands (logical OR within brand selections).
+    Filter by multiple brands simultaneously (`selectedBrands[]`, logical OR across selected brands).
   </Accordion>
 
   <Accordion title="Hierarchical Category & Subcategory Checkboxes">
-    The full category tree is rendered as nested checkboxes. Checking a parent category implicitly includes all its children. Individual subcategories can be selected independently.
+    Nested category checkboxes (`selectedCategories[]`). Checking a parent category includes its descendants.
   </Accordion>
 
   <Accordion title="Dual Price Range Slider">
-    A min/max price slider bounded to the **maximum price in the current catalog**. Customers can also type exact values directly into the min and max input fields. The slider updates the inputs and vice versa.
+    Min/max range slider and numeric inputs (`minPriceFilter`, `maxPriceFilter`) bounded to the catalog's maximum price.
   </Accordion>
 
   <Accordion title="Dynamic JSON Variant Attribute Filtering">
-    Site Store Pro automatically **extracts attribute keys** from your product variant JSON (e.g., Color, Size, Material, Storage). Each discovered attribute becomes its own filter group with all observed values as checkboxes.
-
-    No manual configuration is required — add new variant attributes to your products and they appear in the filter drawer automatically.
-
-    **Examples of auto-generated filter groups:**
-
-    - Color: Red, Blue, Midnight Black, Space Gray
-    - Size: XS, S, M, L, XL, XXL
-    - Material: Cotton, Polyester, Wool
-    - Storage: 128 GB, 256 GB, 512 GB, 1 TB
+    When `enable_advanced_shop_search_attributes` is enabled, Site Store Pro auto-extracts JSON variant attribute keys (Color, Size, Material, Storage, etc.) into filter groups (`selectedAttributes[Key][]`).
   </Accordion>
 </AccordionGroup>
 
-### Drawer Controls
+### URL Query Parameter Reference
 
-| Button | Behavior |
+All catalog controls synchronize to shareable URL query parameters:
+
+| Parameter | Purpose |
 | --- | --- |
-| **Reset All Filters** | Clears every active filter and reloads the full catalog |
-| **Apply & View Products** | Closes the drawer and applies all selected filters |
+| `search` | Keyword search term |
+| `category` | Single category slug |
+| `brand` | Single brand slug |
+| `perPage` | Items per page (`4`, `8`, `16`, `20`, `24`, `30`, `48`, `64`, `96`; default `16`) |
+| `sort` | Sort key (`price_asc`, `price_desc`, `title_asc`, `title_desc`, `rating_desc`, `rating_asc`) |
+| `selectedBrands[]` | Multi-select brand IDs / slugs |
+| `selectedCategories[]` | Multi-select category IDs / slugs |
+| `minPriceFilter` / `maxPriceFilter` | Price range bounds |
+| `selectedAttributes[Key][]` | Variant attribute filter values (e.g., `selectedAttributes[Color][]=Black`) |
 
-### URL State Synchronization
-
-Every combination of advanced filters is **serialized into the page URL** as query parameters. This means customers can bookmark or share their filtered view, and the exact filter state is restored when the link is opened.
-
-```text Example Advanced Filter URL
-GET /shop?brands[]=apple&brands[]=dell&category=laptops&price_min=500&price_max=2000&color[]=silver&size[]=15-inch
+```text Example Filtered Catalog URL
+GET /shop?search=jacket&sort=price_asc&perPage=24&selectedBrands[]=2&selectedCategories[]=5&minPriceFilter=50&maxPriceFilter=300&selectedAttributes[Color][]=Black
 ```
+
+---
+
+## Shop Display Settings Reference
+
+Configure catalog behavior in **Admin → Settings → Shop Display** (`/admin/settings`):
+
+| Setting Key | Description |
+| --- | --- |
+| `product_image_orientation` | Card aspect ratio: `16:9` (`aspect-video`, default) or `1:1` (`aspect-square`) |
+| `disable_shop_landing` | Disables the `/shop` landing route when you only want category/brand or CMS-embedded product pages |
+| `enable_advanced_shop_search` | Enables the slide-out Advanced Filters drawer |
+| `enable_advanced_shop_search_attributes` | Enables dynamic JSON variant attribute filter groups inside Advanced Filters |
+| `show_shop_breadcrumbs` | Toggles breadcrumb navigation on catalog, category, and brand pages |
+| `shop_disable_default_product_listing` | Suppresses the default grid on `/shop` until the customer enters a search or applies a filter |
+| `shop_hide_filters_until_applied` | Keeps filter panels collapsed until a filter is active or opened |
+| `shop_header_custom_html` | Injects custom HTML banner/hero markup at the top of the `/shop` page |
+| `hide_catalog_brand_name` | Hides the brand name label on catalog product cards |
+| `hide_zero_price_variants` | Hides `$0.00` variants (and products with only `$0.00` variants) from catalog listings and widgets |
+| `display_stock_25_plus` | Displays `"25+ in stock"` instead of exact high inventory numbers |
 
 ---
 
@@ -207,18 +160,18 @@ GET /shop?brands[]=apple&brands[]=dell&category=laptops&price_min=500&price_max=
 
 <CardGroup cols={2}>
   <Card title="Main Catalog" icon="store">
-    `GET /shop` — paginated, searchable, filterable product listing
+    `GET /shop` — live search, sorting, Quick-Shop, and canonical URLs
   </Card>
 
   <Card title="Category Pages" icon="folder-tree">
-    `GET /section/{category_slug}` — SEO-friendly category landing
+    `GET /section/{category_slug}` — category banner and subcategory drill-down
   </Card>
 
   <Card title="Brand Pages" icon="tag">
-    `GET /brands/{brand_slug}` — SEO-friendly brand landing
+    `GET /brands/{brand_slug}` — brand banner, logo, and filtered grid
   </Card>
 
-  <Card title="Advanced Filters" icon="sliders">
-    Admin key: `enable_advanced_shop_search` — off by default
+  <Card title="Default Pagination" icon="list-ol">
+    Default `perPage=16` (`4, 8, 16, 20, 24, 30, 48, 64, 96`)
   </Card>
 </CardGroup>

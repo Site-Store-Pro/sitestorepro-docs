@@ -1,148 +1,228 @@
 ---
 title: "Transactional Email Templates and Notification System"
 sidebarTitle: "Email Notifications"
-description: "Customize transactional emails in Site Store Pro — order confirmations, shipment and download notifications, merge tags, and mailing list opt-in setup."
+description: "Customize transactional emails in Site Store Pro — all 13 trigger types, merge tags, template editor, multilingual AI translation, abandoned cart reminders, and mailing list opt-in."
 ---
 
-Site Store Pro sends automated transactional emails for every key order lifecycle event — from order placement and shipment to digital download reminders and support tickets. All templates are fully customizable from the `/admin/email-templates` workspace, where you can edit header, body, and footer content using a rich TinyMCE editor, preview emails with live mock data, and use merge tags like `{{order_id}}` and `{{order_items_table}}` to personalize each message.
+Site Store Pro sends automated transactional emails across the entire storefront and helpdesk lifecycle — covering orders, shipments, digital downloads, account onboarding, password resets, two-factor verification, support tickets, and abandoned cart recovery. Manage every template from `/admin/email-templates`.
 
-## Admin Workspace
+## Admin workspace and routes
 
-```http
-GET /admin/email-templates
-```
+| Action | Route |
+| --- | --- |
+| **Email Templates Hub** | `GET /admin/email-templates` |
+| **Create Template** | `GET /admin/email-templates/create` |
+| **Edit Template** | `GET /admin/email-templates/{id}/edit` |
 
-Templates are grouped by **trigger notification category**. Each template type can have multiple saved profiles, but only one profile per type is active at a time.
-
-### Workspace Features
+Templates are grouped by trigger category. You can store multiple profiles per trigger type, but only **one** profile per trigger is active at any time.
 
 <CardGroup cols={2}>
   <Card title="Profile Cloning" icon="copy">
-    Duplicate any existing template with a single click. Useful for A/B testing subject lines or seasonal layout variants.
-  </Card>
-
-  <Card title="Rich TinyMCE Editors" icon="pen-to-square">
-    Customize the top header block, main message body, and footer independently per template.
+    Duplicate any existing template profile in one click to test seasonal designs or alternative copy.
   </Card>
 
   <Card title="Live In-Browser Preview" icon="eye">
-    Alpine.js modal renders the full HTML email with realistic mock data before you send anything.
+    Preview rendered HTML emails with realistic mock merge-tag data inside an Alpine.js modal before going live.
   </Card>
 
-  <Card title="Override Logic" icon="toggle-on">
-    Toggling a template profile to **Active** automatically deactivates all other profiles of the same trigger type — only one is ever live per notification type.
+  <Card title="Single-Active Override" icon="toggle-on">
+    Activating a template automatically deactivates any other active profile assigned to the same trigger type.
+  </Card>
+
+  <Card title="Active Deletion Safeguard" icon="shield-halved">
+    You cannot delete a template profile while it is currently marked **Active** — activate another profile for that trigger first.
   </Card>
 </CardGroup>
 
 ---
 
-## Trigger-Based Classifications
+## All 13 email template trigger types
 
-Each template is bound to one system trigger. Triggers are predefined in the database:
+Every template binds to one of the 13 `email_template_types` defined in Site Store Pro:
 
 | Trigger Key | When It Fires |
 | --- | --- |
-| `order_confirmation` | Customer places a new order |
-| `order_shipment` | Order is marked as Shipped (status 2) |
-| `download_reminder` | Admin clicks "Send Download Reminder" on an order |
-| User Registration | New account created |
-| Password Reset | Customer requests a password reset link |
-| Ticket Submitted | New support ticket opened |
-| Reply Received | New reply added to a support ticket |
-| Ticket Status Update | Support ticket status changes |
+| `order_confirmation` | Customer completes a new order |
+| `order_shipment` | Staff marks an order as Shipped (status `2`) |
+| `download_reminder` | Staff clicks **Send Download Reminder** on an order with digital files |
+| `registration_retail` | New retail customer account is created |
+| `registration_wholesale` | New wholesale customer account is created |
+| `account_activation` | Account verification / activation link is issued |
+| `password_reset` | User requests a password reset link |
+| `ticket_submitted` | New support ticket is opened |
+| `ticket_reply` | New reply is added to a support ticket |
+| `ticket_status` | Support ticket status changes |
+| `abandoned_cart_reminder_1` | Automated **24-hour** abandoned cart recovery reminder |
+| `abandoned_cart_reminder_2` | Automated **7-day** abandoned cart recovery reminder |
+| `two_factor_verification` | Two-factor authentication (2FA) verification code is requested |
 
 ---
 
-## Merge Tag Variable Replacement
+## Template editor anatomy
 
-All text and HTML content blocks are parsed dynamically at send time. Supported merge tags:
+When creating or editing a template at `/admin/email-templates/{id}/edit`, you can customize every visual and delivery detail:
+
+- **Sender & delivery overrides:** Per-template **From Name / From Email** and **BCC** recipient fields.
+- **Banner & footer images:** Upload header banners and footer graphics using any of **4 upload modes** — `url`, `local`, `s3`, or `custom_s3` — up to **10 MB** per file, with automatic CDN URL rewriting when `CDN_URL` is configured.
+- **Salutation toggle:** Enable or disable the greeting salutation line per template.
+- **Structured content sections:** Independently edit **Greeting**, **Body** (TinyMCE rich-text editor), **Sign-Off**, **Signature**, **Disclaimer**, and **Copyright** blocks.
+
+### Multilingual translation panel and AI translate
+
+Each template includes a built-in **Multilingual Translation Panel** covering **10 translatable fields** (including subject, greeting, body, sign-off, signature, disclaimer, copyright, and related labels). Enter localized copy manually per enabled storefront language or click **AI Translate** to translate fields automatically.
+
+---
+
+## Merge tag variable replacement
+
+Merge tags are dynamically replaced at send time across subject lines and HTML content blocks:
+
+### Global tags
+
+| Tag | Replaced With |
+| --- | --- |
+| `{{app_name}}` | Application / store name |
+| `{{year}}` | Current four-digit year |
+
+### Order & fulfillment tags
 
 | Tag | Replaced With |
 | --- | --- |
 | `{{order_id}}` | Order invoice number |
 | `{{customer_name}}` | Customer's full name |
-| `{{reset_url}}` | Clickable password reset link |
-| `{{order_items_table}}` | Full itemized order summary block (see below) |
-| `{{download_links}}` | Secure download buttons for digital items (see below) |
+| `{{order_total}}` | Formatted order grand total |
+| `{{order_subtotal}}` | Formatted order subtotal |
+| `{{order_taxes}}` | Formatted tax / VAT amount |
+| `{{order_shipping}}` | Formatted shipping fee |
+| `{{order_items_table}}` | Full itemized order summary HTML block |
+| `{{tracking_number}}` | Shipment tracking number |
+| `{{download_links}}` | Secure digital download callout boxes and buttons |
+
+### Registration, activation & password reset tags
+
+| Tag | Replaced With |
+| --- | --- |
+| `{{customer_email}}` | Registered customer email address |
+| `{{activation_url}}` | Account activation / verification URL |
+| `{{reset_url}}` | Clickable password reset URL |
+
+### Support ticket tags
+
+| Tag | Replaced With |
+| --- | --- |
+| `{{ticket_title}}` | Support ticket subject |
+| `{{ticket_status}}` | Current ticket status label |
+| `{{ticket_url}}` | Direct link (or tokenized guest link) to the ticket thread |
+| `{{reply_author}}` | Name of the person who posted the reply |
+| `{{reply_body}}` | Reply message content |
+| `{{previous_status}}` | Prior status before the update |
+
+### Abandoned cart tags
+
+| Tag | Replaced With |
+| --- | --- |
+| `{{cart_items_table}}` | Itemized table of products left in the customer's cart |
+| `{{checkout_url}}` | One-click cart recovery URL (`/cart?cart_token=...`) |
+
+### Two-factor verification (2FA) tags
+
+| Tag | Replaced With |
+| --- | --- |
+| `{{verification_code}}` | One-time numeric/alphanumeric verification code |
+| `{{expires_in_minutes}}` | Code validity duration in minutes |
+| `{{site_name}}` | Store / site name |
 
 ---
 
-## `{{order_items_table}}` Block
+## `{{order_items_table}}` and `{{download_links}}` blocks
 
-Inserting `{{order_items_table}}` into a template body automatically injects a fully rendered HTML block. Used in **Order Confirmation**, **Shipment Notification**, and **Download Reminder** templates.
+### `{{order_items_table}}` block
 
-The block contains:
+Used in **Order Confirmation**, **Shipment Notification**, and **Download Reminder** emails, `{{order_items_table}}` renders a structured HTML block containing:
 
 <Steps>
-  <Step title="Order Info Header">
+  <Step title="Order info header">
     Invoice number, order date, and current fulfillment status.
   </Step>
-  <Step title="Formatted Items Table">
-    All purchased items with quantities and prices. Items are badged:
+  <Step title="Itemized products table with badges and access links">
+    All purchased line items with quantities, customizations, and color-coded fulfillment badges:
 
-    - 🟢 **Green badge** — Shippable physical item
-    - 🔵 **Blue badge** — Digital Download item
+    - 🟢 **Green badge** — **Digital Download** item (with auto-injected **Download File** buttons and purple **View Content** links where applicable)
+    - 🔵 **Blue badge** — **Shippable** physical item
   </Step>
-  <Step title="Tax & Shipping Breakdown">
-    Itemized totals: subtotal → promotional discount deductions → tax → shipping fee → final order total.
+  <Step title="Totals, handling, and VAT breakdown">
+    Displays subtotal, discount deductions, **Handling Surcharge** (when applicable), **VAT-inclusive** row (for VAT-inclusive storefronts) or sales tax, shipping cost, and final order total.
   </Step>
-  <Step title="Postal Shipping Address">
-    Displayed for orders containing shippable items; omitted for digital-only orders.
+  <Step title="Shipping address and order comments">
+    Includes the customer's shipping address (for orders with shippable items) and any customer-submitted **Order Comments**.
   </Step>
 </Steps>
 
----
+<Info>
+  **Automatic safety injection:** If you omit `{{order_items_table}}` from an order template body (or `{{cart_items_table}}` from an abandoned cart template body), `EmailTemplateService::renderBody()` automatically appends the rendered table to the bottom of the message so customers always receive their item summary.
+</Info>
 
-## `{{download_links}}` Block
+### `{{download_links}}` block
 
-Inserting `{{download_links}}` renders a set of stylized **green callout boxes**, one per digital item in the order, each containing a direct secure download button.
-
-<Note>
-  Download links use secure UUID tokens tied to the order. The tokens are validated server-side on every download request and are subject to order-level expiry and max-download counter limits.
-</Note>
+Inserting `{{download_links}}` renders green callout boxes — one per digital item in the order — each containing a direct UUID-secured download button validated server-side against expiry and max-download limits.
 
 ---
 
-## Fulfillment Actions & Email Triggers
+## Automated abandoned cart reminder emails
 
-### Mark Shipped
+Recover incomplete checkouts with two automated reminder stages:
 
-**Location:** Order Details page → **Mark Shipped** button, or Status dropdown → select status `2`
+- **24-hour reminder** (`abandoned_cart_reminder_1`)
+- **7-day reminder** (`abandoned_cart_reminder_2`)
 
-**Effect:** Shipment confirmation email (`order_shipment`) is dispatched **immediately** to the customer.
+### Configuration and scheduling
 
-### Send Download Reminder
+1. Enable or disable the **24-hour** and **7-day** reminder toggles in `/admin/settings`.
+2. Customize the corresponding templates under `/admin/email-templates`.
+3. Reminders are dispatched hourly by the scheduled Artisan command:
 
-**Location:** Order Details page → fulfillment card → **Send Download Reminder** button
+```bash
+php artisan shop:send-abandoned-cart-reminders
+```
 
-**Effect:** Download reminder email (`download_reminder`) is dispatched on demand for orders containing digital items.
-
-### Double Confirmation Gate
-
-<Warning>
-  High-consequence actions — **Resend Order Confirmation** and **Send Download Reminder** — require **two clicks** to execute. The first click reveals a confirmation prompt; the second click sends the email. This two-step gate prevents accidental duplicate emails to customers.
-</Warning>
+<Tip>
+  If cron is temporarily unavailable, Site Store Pro also includes a **web-triggered fallback** guarded by a **1-hour cache lock** so reminders continue firing without duplicate sends. Each email links directly to `/cart?cart_token=...` to restore the shopper's session.
+</Tip>
 
 ---
 
-## Checkout Mailing List Opt-in
+## Fulfillment actions and email triggers
 
-Configure under **Admin → Checkout → Processors & Payments**.
+### Mark shipped
+
+1. On `/admin/ecommerce/orders/{id}`, click **Mark Shipped** in the fulfillment card to open the inline **Ship Date** and **Tracking Number** form, then click **✓ Confirm Shipment** to update the order to status `2` and send `order_shipment`.
+2. Alternatively, select status `2` (**Shipped**) in the **Update Order Status** dropdown and click **✓ Apply Status** (two-step confirmation) to dispatch `order_shipment`.
+
+### Send download reminder and double-confirmation gate
+
+- Click **Send Download Reminder** on orders with digital items to dispatch `download_reminder`.
+- Both **Resend Order Confirmation** and **Send Download Reminder** require **two clicks** (first click reveals the confirmation prompt, second click sends) to prevent accidental duplicate emails.
+
+---
+
+## Checkout mailing list opt-in
+
+Configure customer mailing list subscriptions under **Admin → Checkout → Processors & Payments**:
 
 | Mode | Behavior |
 | --- | --- |
 | **Off** | No mailing list activity at checkout |
 | **Auto** | Every completed order silently subscribes the customer |
-| **Manual** | A configurable opt-in checkbox appears at checkout; customer must actively check it |
+| **Manual** | Displays a configurable opt-in checkbox at checkout that customers must check |
 
-### Supported Providers
+### Supported providers
 
-| Provider | Required Environment Variable(s) |
+| Provider | Required Environment Variables |
 | --- | --- |
-| Mailchimp | `MAILCHIMP_API_KEY`, `MAILCHIMP_SERVER_PREFIX` |
-| Constant Contact | `CONSTANT_CONTACT_API_KEY` |
-| Klaviyo | `KLAVIYO_API_KEY` |
+| **Mailchimp** | `MAILCHIMP_API_KEY`, `MAILCHIMP_SERVER_PREFIX` |
+| **Constant Contact** | `CONSTANT_CONTACT_API_KEY` |
+| **Klaviyo** | `KLAVIYO_API_KEY` |
 
 <Info>
-  Mailing list subscription failures are caught silently and logged to `storage/logs/laravel.log`. A subscription error will never interrupt or block the order completion flow.
+  Mailing list API errors are caught silently and logged to `storage/logs/laravel.log` so a third-party outage never interrupts checkout completion.
 </Info>

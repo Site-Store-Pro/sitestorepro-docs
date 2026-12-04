@@ -24,7 +24,7 @@ Site Store Pro is a full-featured platform that combines a high-performance e-co
   </Card>
 
   <Card title="Payment Gateways" icon="credit-card" href="/payments/overview">
-    Accept payments via Stripe, Paddle, or PayPal with subscription support.
+    Accept payments via Stripe, Paddle, PayPal, or drop-in custom payment processors with subscription support.
   </Card>
 
   <Card title="CMS Pages & Content" icon="file-text" href="/cms/pages-posts">
@@ -46,35 +46,36 @@ Site Store Pro ships as a complete, self-contained application. The major module
 
 **E-Commerce Storefront**
 
-- Dynamic product catalog with hierarchical categories, brand filtering, and live search
-- Dependent variant selectors (Color → Size), gift wrapping, and product customization fields
-- Multi-warehouse inventory with real-time stock calculations
-- Discount engine with coupons, BOGO, brand/category promos, and wholesale pricing
+- Dynamic product catalog with hierarchical categories, brand filtering, Quick-Shop modal, and live search
+- Dependent variant selectors (Color → Size), Direct Order Matrix multi-variant add, gift wrapping, and product customization fields
+- Multi-warehouse inventory with CSV/FTP/marketplace sync and real-time stock validation
+- Discount engine with coupons, BOGO, brand/category promos, quantity breaks, and wholesale pricing
+- Built-in Reports & Analytics hub with 6 interactive dashboards and 6 CSV/Excel exporters (including Amazon & eBay feeds)
 
 **CMS & Site Builder**
 
-- Database-driven pages and posts with TinyMCE, revisions, and autosave
-- Shortcode system for embedding downloads, plugins, forms, and video embeds
-- Header/Footer builder with drag-and-drop blocks and CSS theme customization
-- Dynamic navigation builder with mega menus, color schemes, and visibility rules
+- Database-driven pages and posts with TinyMCE, revisions, autosave, AOS animations, and AI content generation
+- Shortcode system for embedding downloads, plugins, forms, modals, slideshows, FAQs, testimonials, and video embeds
+- Header/Footer builder with drag-and-drop blocks, live preview, static multi-language caching, and CSS theme customization
+- Dynamic navigation builder with mega menus, color schemes, visibility rules, and site-wide UI label overrides
 
 **Payments & Checkout**
 
-- Stripe (one-time and subscriptions), Paddle Billing, and PayPal Smart Buttons
+- Stripe (one-time, trials, and subscriptions), Paddle Billing, PayPal Smart Buttons & Subscriptions, and auto-discovered custom drop-in payment processors (`payment-processors/`)
 - US Sales Tax, Canadian Sales Tax, European VAT, VAT-inclusive pricing with automatic cross-border VAT removal
-- Per-item tax control (`charge_tax`), handling surcharges, and free-shipping coupons
+- Per-item tax control (`charge_tax`), handling surcharges, selectable coupon form placement, and free-shipping coupons
 
 **Helpdesk & Knowledge Base**
 
-- Customer ticket submission with file attachments and tokenized guest access
+- Customer ticket submission with file attachments, email reply ingestion, AI reply drafting, and tokenized guest access
 - Staff ticket queue, agent assignment, and reply threading
-- Knowledge base with categories, articles, ratings, and AI article writer
+- Knowledge base with categories, articles, ratings, multilingual translations, and AI article writer
 
 **Plugin System**
 
-- Built-in display plugins: Slideshow, Featured Items, Cross-Sell List, Events Calendar, Live Search
+- 13 built-in display plugins: Slideshow, Featured Items, Cross-Sell List, Events Calendar, Live Search, Brands, Top-Level Categories, News Flash, Testimonials, Social Icons, CMS Modals, FAQs, and Order Status Tracker
 - Real-time shipping carrier plugins: FedEx REST API, UPS REST API, USPS REST API v3
-- Drop-in external plugin architecture — add custom plugins without modifying platform code
+- Drop-in external plugin architecture — add custom display, shipping, top-navigation, or payment plugins without modifying platform code
 
 ## Technology Stack
 
@@ -85,8 +86,8 @@ Site Store Pro ships as a complete, self-contained application. The major module
 | JS Reactivity | Alpine.js |
 | Styling | Tailwind CSS |
 | Rich Text Editor | TinyMCE (GPL, self-hosted) |
-| Authentication | Breeze \+ Socialite (Google/Facebook/GitHub OAuth) |
-| Database | MySQL / SQLite |
+| Authentication | Breeze + Socialite (Google/Facebook/GitHub OAuth) + Email 2FA |
+| Database | MySQL / MariaDB (with SSL/TLS) / PostgreSQL / SQLite |
 
 ## Getting Started
 

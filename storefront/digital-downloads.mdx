@@ -1,211 +1,176 @@
 ---
-title: "Secure Digital Product Downloads for Customers"
+title: "Secure Digital Product Downloads & Gated Content Access"
 sidebarTitle: "Digital Downloads"
-description: "Token-gated digital downloads in Site Store Pro: per-order expiration, download limits, local and S3 storage options, and the customer Downloads dashboard tab."
+description: "Dual-UUID token-gated digital downloads, chunked external URL streaming, S3/CDN delivery, retroactive admin expiry editing, and tokenized Content Access links in Site Store Pro."
 ---
 
 ## Overview
 
-Site Store Pro delivers digital products through **secure, token-gated download links** that enforce per-order access limits and expiration dates. Files can be stored on local disk, AWS S3 (global or per-variant), or served from a direct external URL — with optional CDN delivery. Customers access their downloads from the order confirmation email or from their account dashboard.
+Site Store Pro delivers digital products through **dual-UUID, token-gated download links** (`ProductDownloadController`) that enforce order status, expiration dates, and per-order download counters — plus **tokenized Content Access links** (`ContentAccessController`) that let guest and registered buyers unlock purchase-gated CMS pages with one click.
 
 ---
 
-## Secure Download Links
+## Secure Download Links & 5-Step Server Gate
 
 **Route:** `GET /downloads/{orderDetail}/{token}`
 
-Every download link is unique to a specific order line item and is protected by a UUID token. To successfully download a file, all three of the following conditions must be satisfied:
+Modern download URLs use **dual-UUID authorization**:
 
-| Condition | Description |
-| --- | --- |
-| **Valid order status** | Order must be in an active paid status |
-| **Token match** | The UUID token in the URL must match the order record |
-| **Not expired** | The current date must be before the expiration date |
-| **Downloads remaining** | The used download count must be less than the configured maximum |
+- `{orderDetail}` — `order_detail_external_id` (UUIDv4 identifying the specific line item; numeric IDs are accepted as a legacy fallback only)
+- `{token}` — `order_external_id` (UUID identifying the parent order)
 
-### Permitted Order Statuses
+Before a single byte is served, `ProductDownloadController` enforces a **5-step server gate**:
 
-Downloads are only served for orders in the following status codes:
+<Steps>
+  <Step title="1. Order Token Match">
+    Verifies `order.order_external_id === {token}` (`403` if mismatched).
+  </Step>
+  <Step title="2. Permitted Paid Order Status">
+    Verifies `order.order_status` is in `[1, 2, 5, 7, 8]` (Pending, Shipped, Partially Shipped, Completed, or Partially Refunded); cancelled, unpaid, or fully refunded orders return `403`.
+  </Step>
+  <Step title="3. Downloadable Line-Item Check">
+    Confirms `orderDetail.download_item` is truthy (`403` otherwise).
+  </Step>
+  <Step title="4. Expiration Check">
+    If `download_expiration` is set and in the past, returns `403`.
+  </Step>
+  <Step title="5. Download Limit Check">
+    Verifies `downloads_counter < downloads_max_allowed` (`403` once exhausted).
+  </Step>
+</Steps>
 
-```php
-// Active paid statuses that permit downloads
-[1, 2, 5, 7, 8]
-```
+### Audit Logging
 
-Orders in any other status (e.g., pending, refunded, or cancelled) will return an access-denied response.
-
-<Warning>
-  If a customer's order is in a non-permitted status and they attempt to download using a previously valid link, they will see an access error. Admins can manually update order status to restore access.
-</Warning>
+Each authorized download increments `order_details.downloads_counter` and writes an audit record to **`order_downloads`** (`order_details_id`, `user_id`, `download_date`).
 
 ---
 
 ## Dynamic File Versioning
 
 <Note>
-  The download controller **always resolves the file from the currently active `ProductVariant` record** — not from a snapshot taken at the time of purchase.
-
-  This means if you update or replace the download file on a product variant, **all future downloads for past orders will deliver the updated file automatically**. No order modifications or re-issuance of links is needed.
+  `ProductDownloadController` always resolves the file from the **current `ProductVariant` record** rather than a purchase-time snapshot. Replacing a file on a variant immediately serves the updated version to all existing buyers without re-issuing links.
 </Note>
 
-This design ensures customers always receive the latest version of a digital product (e.g., a software update, a revised PDF, or a new audio master) without any manual intervention.
-
 ---
 
-## Email Download Buttons
+## Email Download Buttons & Customer Dashboard
 
-Customers receive download access through two email types:
-
-1. **Order Confirmation Email** — sent automatically after a successful purchase; includes a secure download button for each digital line item
-2. **Download Reminder Email** — an admin-triggered email (sent from the order management view) that includes fresh secure download buttons
-
-Both email types generate download URLs using the same token-gated route, subject to the same expiration and counter limits.
-
----
-
-## Customer Downloads Dashboard
-
-Customers can view and manage all their digital purchases from their account:
-
-**Route:** `/dashboard?tab=downloads`
-
-The Downloads tab displays a table of all digital items across all orders, showing:
+- **Order Confirmation Email:** Sent automatically upon payment with secure download buttons for each digital item.
+- **Download Reminder Email:** Triggered on demand by admins from `/admin/ecommerce/orders/{id}`.
+- **Customer Downloads Tab (`/dashboard?tab=downloads`):** Paginated at **5 items per page** (can be hidden sitewide via `disable_account_downloads_tab = 1` in `/admin/settings`). Displays:
 
 | Column | Description |
 | --- | --- |
-| Product name & variant | What was purchased |
-| Expiration date | Date after which the download link becomes invalid |
-| Downloads remaining | `max_downloads − used_downloads` |
-| Download button | Active link, or disabled state if expired or exhausted |
-
-<Info>
-  The download button is automatically **disabled** (and clearly labelled) when either of the following is true:
-
-  - The expiration date has passed
-  - The remaining download count has reached zero
-</Info>
+| **Product & Variant** | Purchased digital item details |
+| **Expiration Date** | Configured cutoff date, or **`Never`** when expiration is `null` |
+| **Downloads Used / Max** | Displays `downloads_counter / downloads_max_allowed` (e.g., `2 / 100`) |
+| **Download Button** | Active link, or disabled when expired or exhausted |
 
 ---
 
-## Admin Configuration
+## Admin Configuration & Retroactive Expiry Editing
 
-### Variant-Level Download Settings
+### Variant-Level Defaults
 
-Download limits are configured per product variant in the product editor:
-
-**Admin → Products → Edit → Prices & Variants → \[Select Variant\]**
+Configure defaults per variant under **Admin → Products → Edit → Pricing | Variants | Images | Downloads**:
 
 | Field | Default | Description |
 | --- | --- | --- |
-| **Download Expiration Date** | 1 year from today | The date after which download access links expire for this variant |
-| **Max Downloads** | 100 | The maximum number of times this file can be accessed on a single order |
+| **Download Expiration Date** | 1 year from today | Copied onto each order line item at checkout |
+| **Max Downloads** | 100 | Maximum download attempts per order line item |
 
-<Warning>
-  **Limits are captured at the time of purchase.**
+### Admin Retroactive Expiry Editing
 
-  The expiration date and max download count are copied into the order record when the customer checks out. Subsequent changes to these values on the variant **do not retroactively affect existing orders** — only new purchases will use the updated limits.
-</Warning>
+While defaults are captured at checkout, admins can override any existing order's download expiration at any time from **Order Details** (`/admin/ecommerce/orders/{id}`):
+
+1. Click **Edit File Expiry** on the digital line item.
+2. Choose a one-click preset (**`+30d`**, **`+90d`**, **`+1yr`**, **`Expire`**, or **`No Expiry`**) or enter an exact custom date.
+3. Save — access updates immediately for the customer's existing download link.
 
 ---
 
-## Storage Modes
+## Storage Modes & CDN Scope
 
-Site Store Pro supports four storage backends for download files. The active mode is configured per variant:
+Site Store Pro supports four storage backends configured per variant:
 
 <AccordionGroup>
-  <Accordion title="Local Storage">
-    Files are saved to the `public` disk under the `storage/` directory on the server running Site Store Pro.
-
-    **Best for:** Small stores, single-server deployments, or development environments.
-
-    **Consideration:** Files are not automatically replicated. Ensure your server has adequate disk space and backup coverage.
+  <Accordion title="Local Storage (download_s3 = 0)">
+    Files are stored on the server's local `public` disk and served via `Storage::disk('public')->download(...)`. Best for small stores or single-server deployments.
   </Accordion>
 
-  <Accordion title="Global S3">
-    Files are saved to the AWS S3 bucket defined in your `.env` file. All variants using this mode share the same bucket and credentials.
-
-    **Best for:** Most production deployments. Scalable, durable, and CDN-compatible.
-
-    **Required `.env` keys:**
-
-    ```env
-    AWS_ACCESS_KEY_ID=your-key-id
-    AWS_SECRET_ACCESS_KEY=your-secret
-    AWS_DEFAULT_REGION=us-east-1
-    AWS_BUCKET=your-bucket-name
-    ```
+  <Accordion title="Global S3 (download_s3 = 1)">
+    Files are stored in the default AWS S3 bucket configured via `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and `AWS_BUCKET`.
   </Accordion>
 
-  <Accordion title="Custom S3 Credentials (Per-Variant)">
-    Each variant can specify its own S3 bucket, region, and access credentials. This is useful for multi-vendor stores, compliance requirements, or when distributing files across multiple AWS accounts.
-
-    Configured directly on the variant record — overrides the global S3 settings for that specific file.
+  <Accordion title="Custom S3 Credentials (download_s3 = 2)">
+    Per-variant S3 bucket, region, and IAM credentials override the global S3 disk for multi-vendor or isolated storage architectures.
   </Accordion>
 
-  <Accordion title="Direct External URL">
-    Select the **External URL** source option on the variant. The stored path is treated as a raw URL and served directly, without going through Site Store Pro's storage layer.
-
-    **Best for:** Files hosted on external CDNs, third-party platforms, or pre-signed URLs managed outside Site Store Pro.
-
-    **Consideration:** Site Store Pro has no visibility into whether the external URL is available. Ensure the external resource is reliably hosted.
+  <Accordion title="Direct External URL (direct_download_url)">
+    Site Store Pro does **not** redirect the customer to the raw remote URL. Instead, `ProductDownloadController` proxies the remote file through a **1 MB chunked `response()->streamDownload()`** stream. This keeps the upstream file URL hidden and enforces download counters and expiry limits without exhausting PHP memory.
   </Accordion>
 </AccordionGroup>
 
----
+### CDN Support (S3 Modes Only)
 
-## CDN Support
-
-Site Store Pro supports CDN URL rewriting at two levels:
-
-| Level | Configuration | Applies To |
-| --- | --- | --- |
-| **Global CDN** | `CDN_URL` environment variable | All file downloads using Global S3 or Local Storage |
-| **Per-Variant CDN** | CDN override field on the variant | Only that specific variant's download files |
-
-Per-variant CDN overrides take precedence over the global `CDN_URL`. This allows you to serve most downloads from a shared CloudFront distribution while routing specific high-traffic assets through a dedicated Cloudflare zone.
+CDN URL rewriting (`download_cdn_url` per variant, falling back to `config('app.cdn_url')` / `CDN_URL`) applies **exclusively to S3 storage modes (`download_s3 = 1` or `2`)** — it does **not** apply to local disk downloads.
 
 ```env
-# Global CDN override in .env
+# Global CDN prefix applied to S3 downloads
 CDN_URL=https://cdn.yourstore.com
 ```
 
+### Admin Upload Guards
+
+When saving a downloadable variant, Site Store Pro verifies both **file presence** (uploaded file, existing path, or `direct_download_url`) and **filesystem write verification** after upload — rolling back the variant save automatically if disk or S3 storage fails.
+
 ---
 
-## Admin Upload Guards
+## Gated Digital Content & Content Access Tokens
 
-Site Store Pro enforces two server-side guards when saving a downloadable variant:
+**Route:** `GET /content-access/{token}` (`ContentAccessController`)
+
+For digital products, courses, or members-only pages using **`completion_redirect`**, Site Store Pro automatically generates unique **Content Access Tokens** upon purchase and delivers them in order confirmation emails and receipts.
+
+### How Token Redemption Works
 
 <Steps>
-  <Step title="File Presence Check">
-    A variant marked as a **Downloadable Item** must have a file uploaded (or a valid pre-existing storage location) before the variant can be saved. Attempting to save without a file returns a validation error.
+  <Step title="Token Lookup & Expiry Check">
+    Visiting `GET /content-access/{token}` requires **no authentication**. Unknown tokens return **`404`**; expired tokens return **`403`**.
   </Step>
-  <Step title="Filesystem Write Verification">
-    After upload, Site Store Pro verifies the file was successfully written to the configured storage location. If the check fails (e.g., due to a permissions error, full disk, or S3 misconfiguration), the **entire variant creation is rolled back** — no partial records are saved.
+  <Step title="First-Access Audit">
+    On first redemption, `accessed_at` is stamped automatically.
+  </Step>
+  <Step title="Guest Purchase-Gate Bypass">
+    The token's `product_id` is added to `session('verified_purchased_products')`, allowing **guest buyers** to view CMS pages gated by `required_product_id` without creating or logging into an account.
+  </Step>
+  <Step title="Destination Redirect">
+    The shopper is redirected immediately to the pre-resolved `redirect_url`.
   </Step>
 </Steps>
 
-<Warning>
-  If variant creation is rolled back due to a storage failure, the admin will see an error message. Check your storage configuration (disk permissions for local, IAM permissions for S3) and retry. The product itself is not affected — only the failed variant is rolled back.
-</Warning>
+### Admin Management
+
+From **Order Details** (`/admin/ecommerce/orders/{id}`), admins can inspect first-access timestamps, **edit token expiration dates**, or **regenerate** a Content Access Token if a buyer needs a fresh link.
 
 ---
 
 ## Quick Reference
 
 <CardGroup cols={2}>
-  <Card title="Download Route" icon="download">
-    `GET /downloads/{orderDetail}/{token}`
+  <Card title="File Download Route" icon="download">
+    `GET /downloads/{orderDetail}/{token}` (dual-UUID auth)
   </Card>
 
-  <Card title="Customer Dashboard" icon="table-columns">
-    `/dashboard?tab=downloads`
+  <Card title="Content Access Route" icon="key">
+    `GET /content-access/{token}` (guest-safe CMS gate bypass)
+  </Card>
+
+  <Card title="Customer Downloads Tab" icon="table-columns">
+    `/dashboard?tab=downloads` (5/page; toggle via `disable_account_downloads_tab`)
   </Card>
 
   <Card title="Permitted Order Statuses" icon="circle-check">
-    `[1, 2, 5, 7, 8]`
-  </Card>
-
-  <Card title="Default Limits" icon="clock">
-    Expiry: 1 year · Max downloads: 100
+    `[1, 2, 5, 7, 8]` · Audit log table: `order_downloads`
   </Card>
 </CardGroup>

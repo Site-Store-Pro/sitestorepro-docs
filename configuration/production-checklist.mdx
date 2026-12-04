@@ -1,14 +1,14 @@
 ---
 title: "Site Store Pro Production Deployment Checklist and Commands"
 sidebarTitle: "Production Checklist"
-description: "Site Store Pro production deployment checklist — env variables, database, Stripe and Paddle, shipping plugins, webhook registration, and asset compilation."
+description: "Site Store Pro production deployment checklist — env variables, database SSL, Stripe, Paddle, PayPal, shipping plugins, cron scheduler, queue workers, and Artisan commands."
 ---
 
 Use this checklist to ensure your Site Store Pro installation is fully configured for a production deployment. Work through each section in order before accepting live orders.
 
 ---
 
-## Core Production Checklist
+## Core production checklist
 
 <Steps>
   <Step title="Environment Configuration">
@@ -17,18 +17,27 @@ Use this checklist to ensure your Site Store Pro installation is fully configure
     - [ ] `APP_ENV=production`
     - [ ] `APP_DEBUG=false`
     - [ ] Configure database: `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
+    - [ ] Configure database SSL/TLS for managed MySQL/MariaDB (such as Amazon RDS): `DB_SSL_CA`, `DB_SSL_VERIFY=true`
     - [ ] Configure mail server: `MAIL_MAILER=smtp` plus SMTP host, port, username, and password
-    - [ ] Add reCAPTCHA keys: `RECAPTCHA_SITE_KEY` and `RECAPTCHA_SECRET_KEY`
-    - [ ] Add OpenAI key: `OPENAI_API_KEY` _(required only if using AI Article Writer or auto-translation)_
-
-    - [ ] Configure AWS S3 credentials (and Cloudfront CDN URL) if using S3 file storage
+    - [ ] Add reCAPTCHA v3 keys and score threshold: `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY`, and `RECAPTCHA_THRESHOLD=0.5`
+    - [ ] Add OpenAI key: `OPENAI_API_KEY` *(required if using AI Article Writer or auto-translation)*
+    - [ ] Add webhook secrets: `INBOUND_WEBHOOK_SECRET` *(for inbound support ticket email replies)* and `INVENTORY_WEBHOOK_SECRET` *(if syncing stock via the inventory webhook)*
+    - [ ] Configure mailing list opt-in keys if enabled: `MAILCHIMP_API_KEY` & `MAILCHIMP_SERVER_PREFIX`, `CONSTANT_CONTACT_API_KEY`, and/or `KLAVIYO_API_KEY`
+    - [ ] Configure AWS S3 credentials and `CDN_URL` (CloudFront) if using S3 file storage
   </Step>
   <Step title="Database & Storage">
     - [ ] Run `php artisan migrate` to apply all database migrations
-    - [ ] Run `php artisan storage:link` — **required** for inline CMS image uploads to serve correctly
+    - [ ] Run `php artisan storage:link` — **required** for inline CMS image uploads and product media to serve correctly
   </Step>
   <Step title="Asset Compilation">
     - [ ] Run `npm run build` to compile and minify all Vite/Tailwind frontend assets
+  </Step>
+  <Step title="Cron Scheduler & Queue Worker">
+    - [ ] Add the Laravel cron entry to run scheduled tasks (including hourly abandoned cart reminders):
+      ```cron
+      * * * * * cd /path/to/your/app && php artisan schedule:run >> /dev/null 2>&1
+      ```
+    - [ ] Run a persistent queue worker via Supervisor/systemd (`php artisan queue:work --tries=3 --timeout=120`) or manage translation jobs through **Admin → CMS → Queue Monitor** (`/admin/languages/queue-monitor`)
   </Step>
 </Steps>
 
@@ -38,15 +47,17 @@ Use this checklist to ensure your Site Store Pro installation is fully configure
 
 ---
 
-## Payment Processor Checklist
+## Payment processor checklist
 
-### If Using Stripe
+<Note>
+  Both `stripe/stripe-php` and `paddlehq/paddle-php-sdk` are **already bundled in `composer.json`** and installed automatically when you run `composer install`. PayPal uses Laravel's built-in HTTP client and requires no additional SDK package.
+</Note>
+
+### If using Stripe
 
 <Steps>
-  <Step title="Install the Stripe SDK">
-    ```bash
-    composer require stripe/stripe-php
-    ```
+  <Step title="Verify Dependencies">
+    Confirm `composer install` has been run (`stripe/stripe-php` is included in `composer.json`).
   </Step>
   <Step title="Configure Environment">
     Add live credentials to `.env`:
@@ -82,13 +93,11 @@ Use this checklist to ensure your Site Store Pro installation is fully configure
 
 ---
 
-### If Using Paddle
+### If using Paddle
 
 <Steps>
-  <Step title="Install the Paddle SDK">
-    ```bash
-    composer require paddlehq/paddle-php-sdk
-    ```
+  <Step title="Verify Dependencies">
+    Confirm `composer install` has been run (`paddlehq/paddle-php-sdk` is included in `composer.json`).
   </Step>
   <Step title="Configure Environment">
     Add live credentials to `.env`:
@@ -119,27 +128,64 @@ Use this checklist to ensure your Site Store Pro installation is fully configure
 
 ---
 
-### If Using Shipping Carrier Plugins (FedEx / UPS / USPS)
+### If using PayPal
 
-- [ ] Run `php artisan db:seed --class=PluginSeeder` to register all built-in plugins
+<Steps>
+  <Step title="Configure Environment">
+    Add live PayPal REST API credentials to `.env`:
+
+    ```ini
+    PAYPAL_CLIENT_ID=...
+    PAYPAL_CLIENT_SECRET=...
+    PAYPAL_WEBHOOK_ID=...
+    ```
+
+    <Warning>
+      Leave `PAYPAL_SANDBOX_*` variables blank or unset when operating in live production mode.
+    </Warning>
+  </Step>
+  <Step title="Admin Configuration">
+    In **Admin → Checkout → Processors**:
+
+    - [ ] Enable PayPal as a payment processor
+    - [ ] Toggle **Production** to **ON** for live mode
+  </Step>
+  <Step title="Register Webhook">
+    - [ ] In your PayPal Developer Dashboard, register the live webhook endpoint:
+          ```text
+          https://yourdomain.com/webhooks/paypal
+          ```
+    - [ ] Copy the generated Webhook ID into `.env` as `PAYPAL_WEBHOOK_ID`
+  </Step>
+  <Step title="Test Before Go-Live">
+    - [ ] Complete a sandbox test purchase before switching the processor to live mode
+  </Step>
+</Steps>
+
+---
+
+### If using shipping carrier plugins (FedEx / UPS / USPS)
+
 - [ ] Navigate to **Admin → Plugins → \[Carrier\] → Settings** and enter your carrier API credentials
 - [ ] Navigate to **Admin → Plugins → \[Carrier\] → Activation** and activate each carrier plugin
 - [ ] Test live shipping rate calculation at `/checkout/review` with a shippable product in the cart
 
 ---
 
-## Artisan Commands Reference
+## Artisan commands reference
 
 | Command | Description |
 | --- | --- |
-| `php artisan migrate:fresh --seed` | Full fresh install with all seeders |
-| `php artisan db:seed --class=DemoStoreSeeder` | Load polished demo store content |
-| `php artisan db:seed --class=PluginSeeder` | Register all built-in plugins |
+| `php artisan migrate:fresh --seed` | Full fresh install with all base seeders (development/initial install only) |
+| `php artisan db:seed --class=DemoStoreSeeder` | Load demo store content (development/staging only) |
 | `php artisan search:rebuild-index` | Rebuild search index for all CMS pages and products |
 | `php artisan search:rebuild-index --force` | Force full rebuild even if indexes are locked |
+| `php artisan cms:rebuild-header-footer-cache` | Rebuild cached header and footer CSS/HTML (append `--clear` to flush only) |
+| `php artisan shop:send-abandoned-cart-reminders` | Dispatch pending 24-hour and 7-day abandoned cart reminder emails |
+| `php artisan session:clear-reviewed-products` | Clear cached reviewed-product session tracking (append `--truncate` to clear the full table) |
 | `php artisan storage:link` | Create the public storage symlink |
 | `php artisan optimize:clear` | Clear all application caches |
 
 <Note>
-  `DemoStoreSeeder` is for development and demo environments only. Running them in production will populate your live store with fake product and content data.
+  `DemoStoreSeeder` is for development and demo environments only. Running it in production populates your live store with sample product and content data.
 </Note>

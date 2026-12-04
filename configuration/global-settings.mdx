@@ -1,48 +1,331 @@
 ---
 title: "Global Settings and Theme Customization for Site Store Pro"
 sidebarTitle: "Global Settings"
-description: "Configure branding colors, button shapes, timezone, product image orientation, and shop search settings from the Site Store Pro admin global settings panel."
+description: "Configure site identity, theme customization, appearance, Google Analytics, reviews, timezone, downloads, breadcrumbs, shop display, checkout, and 2FA from the Global Settings panel."
 ---
 
-The Global Settings panel at `GET /admin/settings` is the central control point for your store's appearance, behavior, and regional configuration.
+The Global Settings panel at `GET /admin/settings` (`AdminSettings`) is the central control point for your store's branding, visual theme, scripts, regional configuration, and storefront behavior. All settings are persisted in the `cms_settings` database table and cached automatically.
+
+## Page controls and banners
+
+The top of `/admin/settings` provides built-in workflow helpers so you never lose changes while editing across long sections:
+
+- **Quick section navigation**: An embedded jump bar links directly to `#site-identity`, `#invoice-header-settings`, `#theme-customization`, `#appearance`, `#loaders-integrations`, `#product-reviews`, `#general-settings`, and `#shop-settings`.
+- **Unsaved setting changes banner**: Whenever you toggle or edit any field on the page, an amber **Unsaved Setting Changes** alert banner appears with a quick **Save Settings** button.
+- **Floating Save Settings button**: After you scroll down 200px, a floating **Save Settings** button pins to the right side of the viewport with an amber indicator dot whenever unsaved changes are pending.
+- **Demo store content banner**: When demo records (`is_demo = 1`) are present in your database, an amber **Demo Store Content is Active** banner appears at the top of the page with a red **Purge Demo Content** button and confirmation modal to permanently remove all seeded demo data in one click.
 
 ---
 
-## Dynamic Branding Theme Customizer
+## Site identity (`#site-identity`)
 
-Navigate to **Admin → Settings → Appearance** to customize your store's color palette and button style without touching any code.
+Configure your store's name, invoice header metadata, navigation bar branding, logo, and favicon.
 
-### Color Controls
+### Site name and header visibility
 
-| Setting | Description |
+| Setting Key | Description |
 | --- | --- |
-| **Primary Color** | Applied to buttons, links, borders, and active/highlighted UI elements |
-| **Hover Color** | Background and text color shown when hovering over interactive elements |
-| **Text Color** | Text rendered inside buttons — typically `#ffffff` for contrast on colored backgrounds |
+| `site_name` | Overrides the site name shown in the navigation bar, page title tags, and emails. Leave blank to fall back to `APP_NAME` from `.env`. |
+| `header_show_logo` | Toggle to display or hide your site logo in the public header (default: `true`). |
+| `header_show_site_title` | Toggle to display or hide the site title text alongside the logo in the public header (default: `true`). |
 
-### Button Shape
+### Invoice / receipt header information (`#invoice-header-settings`)
 
-Choose from five button shape presets:
+Customize the merchant details printed at the top of customer order receipts and printable invoices:
 
-| Shape | Tailwind Class | Appearance |
-| --- | --- | --- |
-| Sharp | `rounded-none` | Perfectly square corners |
-| Rounded MD | `rounded-md` | Slightly softened corners |
-| Rounded XL | `rounded-xl` | Noticeably curved corners |
-| Rounded 2XL | `rounded-2xl` | Heavily rounded corners |
-| Pill / Full | `rounded-full` | Fully pill-shaped buttons |
+| Setting Key | Description |
+| --- | --- |
+| `invoice_company_name` | Legal or trading business name shown on receipts and invoices |
+| `invoice_company_address` | Multi-line business mailing address displayed in the invoice header |
+| `invoice_company_phone_email` | Contact phone number and/or support email printed on receipts |
 
-### How Theme Settings Are Applied
+### Site logo and site favicon
 
-Settings are stored in the `cms_settings` database table. On every page load, the `<x-site-theme-styles />` Blade component reads these values and injects a `<style>` block into both frontend and admin layouts. This automatically overrides the default purple/indigo Tailwind color palette globally — no CSS file edits required.
+Both **Site Logo** (`logo_type`) and **Site Favicon** (`favicon_type`) support **7 storage and rendering modes**, complete with live preview, direct file upload, and a **Clear** action:
+
+| Mode | Description |
+| --- | --- |
+| **Default** | Uses the built-in default Site Store Pro icon/branding |
+| **Local** | Uploads an image directly to local public storage (`logo_path` / `favicon_path`) |
+| **URL** | References any external direct image URL |
+| **SVG** | Renders raw inline SVG markup (`logo_svg_html` / `favicon_svg_html`) |
+| **Global S3** | Uploads to your default AWS S3 bucket configured in `.env` |
+| **Custom S3** | Uploads to a dedicated S3 bucket using per-asset region, bucket, key, and secret fields |
+| **CDN** | Serves the asset from a CloudFront or custom CDN URL (`logo_cdn_url` / `favicon_cdn_url`) |
 
 ---
 
-## Customizing Colors & Themes
+## Site theme customization (`#theme-customization`)
 
-For deeper customization beyond the admin panel controls, you can extend the Tailwind configuration and add custom CSS overrides.
+Control navigation stickiness, full-page background media, global typography, and content card styling directly from the admin panel.
 
-### Tailwind Theme Configuration
+### Sticky header navigation
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `top_nav_sticky` | `true` | Keeps the storefront top navigation bar pinned to the top of the viewport on scroll |
+| `sticky_body_offset` | `0px` | Optional vertical offset (for example, `64px`) to prevent fixed headers from overlapping page content |
+
+### Full-page background media
+
+Choose a storefront background mode via `page_bg_mode`:
+
+| Mode | Behavior |
+| --- | --- |
+| `default` | Standard theme background color |
+| `color` | Solid custom background color (`page_bg_color`) |
+| `image` | Full-viewport background image supporting **Local**, **URL**, **Global S3**, **Custom S3**, and **CDN** sources |
+| `video` | Full-viewport looping background video supporting **Local**, **URL**, **Global S3**, **Custom S3**, and **CDN** sources |
+
+When using an `image` or `video` background, apply an optional contrast overlay using `page_bg_overlay_color` (default `#000000`) and `page_bg_overlay_opacity` (from `0.0` to `0.95`).
+
+### Typography
+
+Set custom font family, font size, and font color independently for each storefront text element, plus link interaction states:
+
+| Target Element | Setting Keys |
+| --- | --- |
+| **Body** | `theme_body_font_family`, `theme_body_font_size`, `theme_body_font_color` |
+| **Paragraph (`<p>`)** | `theme_paragraph_font_family`, `theme_paragraph_font_size`, `theme_paragraph_font_color` |
+| **Heading 1 (`<h1>`)** | `theme_h1_font_family`, `theme_h1_font_size`, `theme_h1_font_color` |
+| **Heading 2 (`<h2>`)** | `theme_h2_font_family`, `theme_h2_font_size`, `theme_h2_font_color` |
+| **Heading 3 (`<h3>`)** | `theme_h3_font_family`, `theme_h3_font_size`, `theme_h3_font_color` |
+| **Links** | `theme_link_color` (normal), `theme_link_hover_color` (hover), `theme_link_active_color` (active) |
+
+### Content area and card styling
+
+| Setting Key | Description |
+| --- | --- |
+| `theme_content_bg_color` | Background color for main storefront content containers |
+| `theme_card_bg_color` | Background color for product and content cards |
+| `theme_card_border_color` | Border color applied to cards |
+| `theme_card_shadow` | Shadow style applied to cards |
+
+---
+
+## Appearance (`#appearance`)
+
+Customize light/dark mode behavior, storefront and admin button palettes, navigation controls, filter pills, and pagination styling without editing CSS files.
+
+### Dark mode controls
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `frontend_dark_mode` | `false` | Sets dark mode as the default storefront appearance |
+| `admin_dark_mode` | `false` | Sets dark mode as the default admin panel appearance |
+| `show_frontend_dark_mode_switcher` | `false` | Displays a light/dark mode toggle icon in the public storefront header |
+| `show_admin_dark_mode_switcher` | `true` | Displays a light/dark mode toggle icon in the admin header |
+
+### Primary button styling and corner radius
+
+Configure storefront primary buttons with `theme_primary_color`, `theme_hover_color`, `theme_text_color`, `theme_primary_border_color`, and `theme_primary_hover_text_color`.
+
+Choose from **8** `theme_border_radius` presets:
+
+| Preset Value | Appearance |
+| --- | --- |
+| `0px` | Perfectly square corners |
+| `0.25rem` | Subtle corner softening |
+| `0.375rem` | Slightly rounded corners |
+| `0.5rem` | Medium rounded corners |
+| `0.75rem` *(default)* | Smooth modern rounded corners |
+| `1rem` | Noticeably curved corners |
+| `1.5rem` | Heavily rounded corners |
+| `9999px` | Fully pill-shaped buttons |
+
+### Secondary button, go-to-top, and admin button styling
+
+| Control Group | Setting Keys |
+| --- | --- |
+| **Secondary button styling** | `theme_secondary_bg_color`, `theme_secondary_text_color`, `theme_secondary_border_color`, `theme_secondary_hover_bg_color`, `theme_secondary_hover_text_color` |
+| **Go-to-top button colors** | `backtop_bg_color`, `backtop_hover_bg_color`, `backtop_icon_color` |
+| **Admin area button styling** *(isolated from frontend theme)* | `admin_btn_primary_bg`, `admin_btn_primary_text`, `admin_btn_primary_hover_bg`, `admin_btn_primary_border` |
+
+<Info>
+  **Admin Area Button Styling** is isolated from your storefront primary button colors so bold or light storefront branding never makes admin action buttons unreadable.
+</Info>
+
+### Shop UI component colors
+
+Fine-tune storefront catalog controls and sitewide pagination boxes:
+
+| Component | Setting Keys |
+| --- | --- |
+| **Shop view mode toggle** (grid/list) | `shop_view_mode_active_bg`, `shop_view_mode_active_text`, `shop_view_mode_inactive_bg`, `shop_view_mode_inactive_text` |
+| **Category filter pills** | `shop_category_pill_bg`, `shop_category_pill_text`, `shop_category_pill_border`, `shop_category_pill_hover_bg`, `shop_category_pill_hover_text`, `shop_category_pill_hover_border` |
+| **Brand filter pills** | `shop_brand_pill_bg`, `shop_brand_pill_text`, `shop_brand_pill_border`, `shop_brand_pill_hover_bg`, `shop_brand_pill_hover_text`, `shop_brand_pill_hover_border` |
+| **Subcategory filter pills** | `shop_subcat_pill_bg`, `shop_subcat_pill_text`, `shop_subcat_pill_border`, `shop_subcat_pill_hover_bg`, `shop_subcat_pill_hover_text`, `shop_subcat_pill_hover_border` |
+| **Sitewide pagination button boxes** | `pagination_active_bg`, `pagination_active_text`, `pagination_inactive_bg`, `pagination_inactive_text`, `pagination_hover_bg` |
+
+### How theme settings are applied
+
+Settings are stored in the `cms_settings` database table. On every page load, the `<x-site-theme-styles />` Blade component reads these values and injects a `<style>` block into both frontend and admin layouts, overriding the default Tailwind palette globally without manual CSS compilation.
+
+---
+
+## Loaders and integrations (`#loaders-integrations`)
+
+Inject web fonts, analytics tracking, and third-party scripts cleanly from the admin panel:
+
+| Setting Key | Description |
+| --- | --- |
+| `google_fonts_url` | Paste a Google Fonts stylesheet URL (or `<link>` tag) to load custom web fonts for use in your typography settings. |
+| `google_analytics_id` | Your Google Analytics 4 (GA4) Measurement ID (for example, `G-XXXXXXXXXX`). Tracking is **automatically disabled** on `/admin` paths and for authenticated staff roles (`3`, `4`, and `5`) so internal traffic never skews reports. On the storefront, GA4 fires full e-commerce events (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`, etc.). |
+| `custom_js_loader` | Injects custom JavaScript or third-party integration snippets (live chat widgets, pixels, consent banners) sitewide. |
+
+---
+
+## Product reviews and ratings (`#product-reviews`)
+
+Manage customer reviews and external review widgets from the **Product Reviews & Ratings** section:
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `enable_reviews` | `false` | Global toggle for the built-in product review system. When disabled, the review submission form and existing reviews are hidden from the storefront. |
+| `third_party_reviews_js` | `""` | Embed code from an external review platform (such as Trustpilot, Yotpo, or Okendo) to replace the native review form. |
+
+<Info>
+  The native review form and third-party review snippet are mutually exclusive. Entering code in `third_party_reviews_js` automatically suppresses the built-in review form.
+</Info>
+
+---
+
+## General settings (`#general-settings`)
+
+Select your store's default **Timezone** (`timezone`, default `America/New_York`).
+
+- The selected timezone is stored in `cms_settings` under `timezone`.
+- `AppServiceProvider::boot()` reads this value on every boot cycle and calls `date_default_timezone_set()`.
+- **No server restart is needed** — the change takes effect immediately on the next request.
+
+| Region | Common Timezone Values |
+| --- | --- |
+| **United States** | `America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles` |
+| **Europe** | `Europe/London`, `Europe/Paris`, `Europe/Berlin`, `Europe/Rome` |
+| **Asia / Pacific** | `Asia/Tokyo`, `Asia/Shanghai`, `Asia/Kolkata`, `Australia/Sydney` |
+| **Other** | `America/Sao_Paulo`, `Africa/Cairo`, `Pacific/Auckland` |
+
+<Note>
+  Your timezone affects order timestamps, ticket creation times, and scheduled emails across the admin panel.
+</Note>
+
+---
+
+## CMS downloads
+
+Choose the icon style used across CMS download lists and customer download tables via `file_icon_pack`:
+
+| Pack Value | Description |
+| --- | --- |
+| `vivid` *(default)* | Colorful modern file-type icons |
+| `classic` | Traditional document-style file icons |
+| `square` | Minimal geometric square file badges |
+
+---
+
+## Product breadcrumbs
+
+Control storefront breadcrumb trails and search-return links:
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `show_product_details_breadcrumbs` | `true` | Shows breadcrumb navigation on individual product detail pages |
+| `show_shop_breadcrumbs` | `true` | Shows breadcrumb navigation on `/shop`, category, and brand listing pages |
+| `show_return_to_search_results` | `true` | Displays a **Return to Search Results** link on product pages opened from search |
+
+---
+
+## Shop settings and display (`#shop-settings`)
+
+Control catalog layout, search filtering, cart labels, abandoned cart reminders, account dashboard tabs, checkout rules, email 2FA, and custom shop header HTML.
+
+### Product image orientation
+
+Control how product photos are framed across the catalog using `product_image_orientation`:
+
+| Mode | Aspect Ratio | Tailwind Classes | Best For |
+| --- | --- | --- | --- |
+| **Widescreen** *(default)* | `16:9` | `aspect-video`, `object-cover` | Landscape or banner-style product photography |
+| **Square** | `1:1` | `aspect-square`, `object-contain` | Square product photos, apparel, packaged goods |
+
+<Tip>
+  Switching image orientation does not crop or modify existing uploaded files — it only changes the display container ratio.
+</Tip>
+
+### Catalog display and advanced search
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `disable_shop_landing` | `false` | Disables the default `/shop` landing view |
+| `shop_disable_default_product_listing` | `false` | Hides the default unfiltered product grid until a visitor searches or selects a filter |
+| `shop_hide_filters_until_applied` | `false` | Keeps catalog filter controls collapsed until a filter is actively applied |
+| `hide_catalog_brand_name` | `false` | Hides the brand name label on product catalog cards |
+| `hide_zero_price_variants` | `false` | Hides product variants priced at `0.00` from storefront selection |
+| `display_stock_25_plus` | `false` | Displays `25+` instead of exact inventory counts when stock is 25 or higher |
+| `enable_advanced_shop_search` | `false` | Enables the left-side slideout advanced search panel with multi-select Brand, Category, and Price Range filters |
+| `enable_advanced_shop_search_attributes` | `true` | Includes variant attribute filters (such as size or color) inside the advanced search drawer |
+
+### Cart and order item title options
+
+Customize which variant identifiers appear alongside product titles in the cart, checkout summary, and order details:
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `cart_show_sku` | `true` | Displays the variant SKU on cart and order line items |
+| `cart_show_part_number` | `false` | Displays the manufacturer part number on cart and order line items |
+| `cart_show_variant_name` | `false` | Displays the variant name alongside the product title |
+
+### Abandoned cart reminders
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `enable_abandoned_cart_reminder_1` | `true` | Sends the first automated abandoned cart reminder email after **24 hours** |
+| `enable_abandoned_cart_reminder_2` | `true` | Sends the second follow-up abandoned cart reminder email after **7 days** |
+
+<Note>
+  Abandoned cart reminders are dispatched by the hourly scheduled Artisan command `php artisan shop:send-abandoned-cart-reminders`. Ensure Laravel's cron scheduler is running in production.
+</Note>
+
+### Account dashboard tab visibility
+
+Hide unused tabs on the customer `/dashboard` workspace:
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `disable_account_downloads_tab` | `false` | Hides the **Downloads** tab for stores that do not sell digital files |
+| `disable_account_tickets_tab` | `false` | Hides the **Tickets** tab for stores that do not use the built-in helpdesk |
+
+### Checkout field visibility, guest checkout, and coupons
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `checkout_hide_company_field` | `false` | Hides the optional Company Name input on checkout address forms |
+| `checkout_show_subtotal` | `true` | Displays the subtotal line in the checkout order summary |
+| `checkout_show_shipping` | `true` | Displays the shipping line in the checkout order summary |
+| `checkout_show_tax` | `true` | Displays the tax/VAT line in the checkout order summary |
+| `disable_guest_checkout` | `false` | Requires customers to sign in or register before completing checkout |
+| `coupon_entry_position` | `checkout` | Controls where the coupon code input renders: `checkout`, `billing`, `both`, or `none` |
+
+### Two-factor authentication (email 2FA)
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `enable_login_2fa` | `false` | Requires a 6-digit email verification code at login (exempts OAuth users and accounts that logged in within the past 30 days) |
+| `enable_checkout_2fa` | `false` | Requires a 6-digit email verification code during checkout (exempts OAuth users, sessions that passed Login 2FA, and customers who placed an order within the past 30 days) |
+
+See [Security Configuration](/configuration/security#two-factor-authentication-email-2fa) for full details on expiry, cooldowns, grace windows, and exemptions.
+
+### Shop header custom HTML
+
+Use `shop_header_custom_html` to inject promotional banners, category callouts, or rich editorial content above the `/shop` catalog. The field uses the **TinyMCE** rich text editor and includes slideout helper drawers for the **Widget Library**, **Plugins Panel**, **Link Generator**, and **Shortcode Generator**.
+
+---
+
+## Customizing colors and themes in code
+
+For deeper customization beyond the admin panel controls, extend the Tailwind configuration and add custom CSS overrides.
+
+### Tailwind theme configuration
 
 Edit `tailwind.config.js` to register a custom `brand` color palette:
 
@@ -74,7 +357,7 @@ Once registered, use these classes anywhere in your Blade templates:
 <span class="dark:text-brand-500">Sale Price</span>
 ```
 
-### Custom CSS Overrides
+### Custom CSS overrides
 
 Add overrides to `resources/css/app.css` for fine-grained control:
 
@@ -94,87 +377,7 @@ npm run build
 
 ---
 
-## Product Image Orientation
-
-Navigate to **Admin → Settings → Shop Display** to control how product images are cropped and displayed across the catalog.
-
-| Mode | Aspect Ratio | Tailwind Classes | Best For |
-| --- | --- | --- | --- |
-| **Widescreen** (default) | 16:9 | `aspect-video`, `object-cover` | Landscape / banner-style product photography |
-| **Square** | 1:1 | `aspect-square`, `object-contain` | Square product photos, apparel, packaged goods |
-
-<Tip>
-  Choose the orientation that matches the majority of your product photography. Switching after uploading images does not crop existing images — it only changes how they are displayed.
-</Tip>
-
----
-
-## Advanced Shop Search
-
-Navigate to **Admin → Settings → Shop Display → Enable Advanced Search Filtering Panel**.
-
-| State | Behavior |
-| --- | --- |
-| **OFF** (default) | Standard catalog with basic search |
-| **ON** | Left-side slideout drawer with multi-select filters |
-
-When enabled, the advanced search drawer provides customers with:
-
-- **Brand** multi-select filter
-- **Category** multi-select filter
-- **Price Range** slider/input filter
-- **Variant Attribute** filters (e.g., size, color)
-
----
-
-## Review System
-
-Navigate to **Admin → Settings** to manage the product review system.
-
-### Global Toggle
-
-Enable or disable the entire review system with a single toggle. When disabled, the review submission form and all existing review displays are hidden from the storefront.
-
-### Third-Party Review Snippets
-
-If you use an external review platform (e.g., Trustpilot, Yotpo, Okendo), you can replace the native review form with a third-party widget:
-
-1. Copy the JavaScript embed code from your review platform.
-2. Paste it into the **Third-Party Review Snippets** field in Admin → Settings.
-3. Save — the native form is replaced with your external widget.
-
-<Info>
-  The native review form and third-party snippet are mutually exclusive. Entering a snippet code automatically suppresses the built-in form.
-</Info>
-
----
-
-## Timezone Configuration
-
-Navigate to **Admin → Settings → General Settings** and select your store's timezone from the dropdown.
-
-### How It Works
-
-- The selected timezone is stored in the `cms_settings` table under the key `timezone`.
-- `AppServiceProvider::boot()` reads this setting on every boot cycle and calls `date_default_timezone_set()` with the stored value.
-- **No server restart is needed** — the change takes effect immediately on the next request.
-
-### Common Timezone Examples
-
-| Region | Timezone Values |
-| --- | --- |
-| **United States** | `America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles` |
-| **Europe** | `Europe/London`, `Europe/Paris`, `Europe/Berlin`, `Europe/Rome` |
-| **Asia / Pacific** | `Asia/Tokyo`, `Asia/Shanghai`, `Asia/Kolkata`, `Australia/Sydney` |
-| **Other** | `America/Sao_Paulo`, `Africa/Cairo`, `Pacific/Auckland` |
-
-<Note>
-  Timezone affects all order timestamps, ticket creation times, and scheduled emails displayed in the admin panel.
-</Note>
-
----
-
-## Site Search Index Rebuild
+## Site search index rebuild
 
 If search results become stale after bulk content updates, rebuild the search index manually:
 
@@ -186,4 +389,4 @@ php artisan search:rebuild-index
 php artisan search:rebuild-index --force
 ```
 
-The index covers all CMS pages and products. Run this after bulk imports, large content migrations, or if the search index becomes corrupted.
+The index covers all CMS pages and products. Run this command after bulk imports, large content migrations, or if the search index becomes out of sync.

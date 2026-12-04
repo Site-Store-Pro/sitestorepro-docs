@@ -1,103 +1,191 @@
 ---
 title: "Payment Processors: Overview, Setup, and Configuration"
 sidebarTitle: "Overview"
-description: "Configure Stripe, Paddle, and PayPal in Site Store Pro. Toggle sandbox or production, enable randomize mode, and understand the two-step checkout flow."
+description: "Configure built-in and custom payment processors, checkout rules, custom checkout fields, mailing list opt-ins, and payment ledgers in Site Store Pro."
 ---
 
-Site Store Pro ships with four built-in payment processors — Test, Stripe, Paddle, and PayPal — and supports custom gateways starting at ID 100. The active processor is selected in **Admin → Checkout → Processors** and can be switched at any time without a deployment. This page covers processor configuration, sandbox vs. production toggling, randomize mode, and the two-step checkout flow.
+Site Store Pro ships with four built-in payment processors — Test, Stripe, Paddle, and PayPal — and supports auto-discovered drop-in payment processor plugins. You manage processors, checkout rules, custom fields, mailing list opt-ins, and the payment ledger from **Admin → Checkout → Processors** (`/admin/ecommerce/checkout/processors`), with no deployment required to switch providers or toggle live mode.
 
 ## Architecture
 
-Site Store Pro uses a **pluggable payment processor architecture**. The active gateway is selected in **Admin → Checkout → Processors** (`/admin/ecommerce/checkout/processors`) and resolved at runtime.
+Site Store Pro uses a **pluggable payment processor architecture** managed by `PaymentProcessorManager`. The active gateway is selected in **Admin → Checkout → Processors** (`/admin/ecommerce/checkout/processors`) and resolved at runtime.
 
-Built-in processors are always registered and fully verified — no file edits are needed to use them.
+Built-in processors are always registered and require no file edits to use.
 
 <Info>
-  Custom gateways use IDs 100 and above. IDs 0–99 are reserved for built-in processors.
+  Processor IDs `0–3` are reserved for built-in processors (Test, Stripe, Paddle, and PayPal). Custom drop-in payment plugins may use any ID `>= 4`, with `100+` recommended to avoid future collisions.
 </Info>
 
-### Built-in Processors
+### Built-in and custom processors
 
 | Processor ID | Name | Type |
 | --- | --- | --- |
-| `0` | Test Processor | Always-on built-in |
+| `0` | Test Processor | Always-on built-in (sandbox only) |
 | `1` | Stripe | Always-on built-in |
 | `2` | Paddle | Always-on built-in |
 | `3` | PayPal | Always-on built-in |
-| `100+` | Custom Gateway | Optional |
+| `>= 4` (`100+` recommended) | Custom Drop-In Plugin | Auto-discovered from `payment-processors/<slug>/` |
+
+### Drop-in auto-discovery payment plugin architecture
+
+You can add new third-party gateways (such as Square, Braintree, or Authorize.net) without modifying core checkout, admin, refund, or routing files:
+
+- **Manifest discovery**: Place a folder in `payment-processors/<slug>/` containing a `processor.json` manifest, a PHP driver class implementing `PaymentPluginInterface`, and an optional `checkout.blade.php` partial.
+- **Automatic database sync**: On application boot, `PluginServiceProvider` calls `PaymentProcessorManager::syncDiscoveredProcessors()`, which automatically creates the matching row in `order_processors` so the gateway appears immediately in **Admin → Checkout → Processors**.
+- **Automatic checkout rendering**: `OrderReview` loads the plugin's Blade partial and dispatches client-side tokenization through `window.PaymentProcessorPlugins[slug]`.
+- **Automatic admin refunds**: `PaymentRefundService` calls each plugin's `matchesPayment()` method to match historical `order_payments` records and route partial or full refunds back to the plugin's `refund()` driver.
+- **Automatic webhooks**: Every plugin automatically receives CSRF-exempt webhook requests at `POST /webhooks/payment/{provider}`, routed directly to its `handleWebhook()` method.
+
+See the [Custom Payment Processors](/payments/custom-processors) guide for the full manifest schema, interface methods, and working example.
 
 ---
 
-## Sandbox vs. Production
+## Sandbox vs. production
 
 Each processor row in the Admin panel includes a **Production** toggle.
 
-| Toggle State | Keys Used |
+| Toggle State | Credentials Used |
 | --- | --- |
-| **OFF** (Sandbox) | `STRIPE_SANDBOX_*` / `PADDLE_SANDBOX_*` credentials |
-| **ON** (Live) | `STRIPE_*` / `PADDLE_*` credentials |
+| **OFF** (Sandbox) | `STRIPE_SANDBOX_*`, `PADDLE_SANDBOX_*`, `PAYPAL_SANDBOX_*` |
+| **ON** (Live) | `STRIPE_*`, `PADDLE_*`, `PAYPAL_*` |
 
-Switch the toggle at any time — no deployment required.
+Switch the toggle at any time — no deployment is required.
 
 ---
 
-## Processor Selection & Randomize Mode
+## Processor selection & randomize mode
 
-The active processor for a given order is determined in the following order:
+The active processor for an order is determined in the following order:
 
 <Steps>
   <Step title="Randomize OFF">
     The `primary_processor` value from `order_checkout_options` is used directly.
   </Step>
   <Step title="Randomize ON">
-    A processor is randomly selected from all **non-zero configured slots** (primary, secondary, and tertiary). Falls back to the primary processor if none of the slots are configured.
+    A processor is randomly selected from all **non-zero configured slots** (`primary_processor`, `secondary_processor`, and `tertiary_processor`) that are registered in the manager. Falls back to the primary processor if none of the slots are configured.
   </Step>
   <Step title="Fallback">
-    If no configured processor is found, **Test Processor (ID 0)** is used automatically.
+    If no configured processor is registered, **Test Processor (ID 0)** is used automatically.
   </Step>
 </Steps>
 
 <Tip>
-  Use Randomize Mode for A/B testing payment providers or load-balancing across multiple merchant accounts.
+  Use Randomize Mode to A/B test payment providers or distribute checkout volume across multiple merchant accounts.
 </Tip>
 
 ---
 
-## Checkout Display Behavior
+## Admin checkout & processor settings
+
+The **Admin → Checkout → Processors** page (`/admin/ecommerce/checkout/processors`, backed by `AdminCheckoutProcessors`) manages all checkout gateway configuration, custom fields, mailing list opt-ins, and payment history in one place.
+
+### Gateway & checkout options
+
+| Setting | Column / Key | Description |
+| --- | --- | --- |
+| **Primary / Secondary / Tertiary Processor** | `primary_processor`, `secondary_processor`, `tertiary_processor` | Assigns the active gateway slots. Secondary and tertiary slots are used when **Randomize Processor** is enabled. |
+| **Randomize Processor** | `randomize_processor` | Randomly selects among configured non-zero gateway slots on each checkout. |
+| **Order Minimums** | `retail_minimum`, `wholesale_minimum` | Enforces minimum order amounts (in store currency, `>= 0.00`) separately for retail and wholesale customers before checkout can proceed. |
+| **PayPal Express** | `paypal_express` | Toggles PayPal Express checkout availability. |
+| **Stripe Address Requirement** | `stripe_address_required` | Saves immediately on toggle. When enabled, Stripe checkout renders an `AddressElement` (billing mode with autocomplete) alongside `PaymentElement`; when disabled, billing address collection is omitted. |
+
+### Custom processor CRUD
+
+Use the **Processors** table to add, edit, or delete processor entries in `order_processors`:
+
+- **Add processor**: Click **Add Processor**, enter a name, and choose Sandbox (`0`) or Production (`1`). The system automatically assigns `processor_id = max(100, maxId + 1)`.
+- **Edit processor**: Update a processor's display name or toggle its **Production** flag inline.
+- **Delete processor**: Remove custom processor rows with confirmation.
+
+### Checkout custom fields builder
+
+Add custom form fields to the checkout and billing screens without editing Blade templates. Fields support full **create, edit, delete, and up/down reordering**, and are saved to `checkout_custom_fields`.
+
+| Field Property | Description |
+| --- | --- |
+| `type` | Input type (e.g. `input`, `textarea`, `select`, `checkbox`, `radio`) |
+| `label` | Field label displayed to the customer (required) |
+| `instructions` | Optional helper text displayed below the field |
+| `is_required` / `required_type` / `required_error_message` | Marks the field as required, sets the validation rule (defaults to `non_blank`), and customizes the validation error message |
+| `html_above` | Optional raw HTML block rendered directly above the field |
+| `options` | List of selectable option values for `select`, `radio`, or multi-option fields |
+| `position` | Placement target during checkout (e.g. `checkout` or `billing`) |
+| `show_for` | Customer audience filter: `both` (default), retail, or wholesale |
+| `is_active` | Toggles whether the field is rendered on the storefront |
+
+### Checkout mailing list opt-in settings
+
+Configure automatic or customer-controlled newsletter opt-ins during checkout (persisted via `CmsSetting` and synced through `OptinService`):
+
+| Setting Key | Values / Default | Description |
+| --- | --- | --- |
+| `checkout_optin_mode` | `off` \| `auto` \| `manual` | `off` disables opt-in; `auto` subscribes customers automatically; `manual` renders a checkbox for explicit consent. |
+| `checkout_optin_label` | `"Yes, add me to the mailing list"` | Checkbox label shown to customers in `manual` mode. |
+| `checkout_optin_position` | `checkout` \| `billing` | Controls where the opt-in checkbox appears in the checkout flow. |
+| `checkout_optin_provider` | `mailchimp` \| `constant_contact` \| `klaviyo` | Third-party mailing list provider (leave blank to log opt-ins locally only). |
+| `checkout_optin_list_id` | Provider list / audience ID | Target audience or list identifier in your email platform. |
+
+Add the corresponding API credentials to `.env` for your selected provider:
+
+```ini
+# Mailchimp
+MAILCHIMP_API_KEY=your_mailchimp_api_key
+MAILCHIMP_SERVER_PREFIX=us21
+
+# Constant Contact
+CONSTANT_CONTACT_API_KEY=your_constant_contact_api_key
+
+# Klaviyo
+KLAVIYO_API_KEY=your_klaviyo_private_api_key
+```
+
+<Note>
+  Mailing list API errors are caught and logged silently by `OptinService` so a third-party outage never interrupts order placement.
+</Note>
+
+### Recent payments ledger
+
+At the bottom of **Admin → Checkout → Processors**, the **Recent Payments** table displays a paginated ledger of `order_payments` records (**25 per page**, ordered newest first by `payment_date`) linked to their parent orders, showing payment method, amount, status, and authorization code.
+
+---
+
+## Checkout display behavior
 
 The checkout UI adapts automatically based on which processor is active:
 
 | Active Configuration | Checkout UI Shown |
 | --- | --- |
 | Only Test Processor active | Mock payment card (no real charges) |
-| Real processor active | That processor's native JS widget |
-| Randomize ON | A random real processor's widget per page load |
+| Built-in processor active | That processor's native JS widget (Stripe Elements, Paddle.js, or PayPal Smart Buttons) |
+| Custom drop-in plugin active | The plugin's `checkout.blade.php` partial and JS hooks |
+| Randomize ON | A randomly selected configured processor's widget per checkout session |
 
 ---
 
-## Two-Step Checkout Flow
+## Two-step checkout flow
 
-Site Store Pro uses a two-step approach that separates payment preparation from order placement, ensuring server-side verification before any order record is committed.
+Site Store Pro separates payment preparation from order placement so server-side verification always completes before an order record is committed.
 
 ```text
 Step 1: preparePayment()        ← Livewire server call
-Step 2: Client-side JS loads    ← Stripe Elements / Paddle.js / PayPal Smart Buttons
+Step 2: Client-side JS loads    ← Stripe Elements / Paddle.js / PayPal Smart Buttons / Custom Plugin
 Step 3: placeOrder($token)      ← Livewire server call (server-side verification)
 ```
 
 <Steps>
-  <Step title="preparePayment() — Livewire Server Call">
-    Scans the cart for subscription variants and routes to the correct gateway method (`createPaymentIntent`, `createSubscription`, or `createTransaction`).
+  <Step title="preparePayment() — Livewire server call">
+    Scans the cart for subscription variants and routes to the correct gateway method (`createPaymentIntent`, `createSubscription`, `createTransaction`, or a custom plugin's `prepareCheckout()`).
   </Step>
-  <Step title="Client-Side JS Initialization">
+  <Step title="Client-side JS initialization">
     Loads the processor's JavaScript SDK inline:
 
-    - **Stripe** → Stripe Elements (`PaymentElement` \+ optional `AddressElement`)
+    - **Stripe** → Stripe Elements (`PaymentElement` + optional `AddressElement`)
     - **Paddle** → Paddle.js inline checkout
     - **PayPal** → PayPal Smart Buttons in `#paypal-button-container`
+    - **Custom Plugin** → `window.PaymentProcessorPlugins[slug]` lifecycle hooks
   </Step>
-  <Step title="placeOrder($gatewayToken) — Livewire Server Call">
-    Verifies the payment server-side, records the `authorization_code` and `transaction_id` in `order_payments`, and places the order.
+  <Step title="placeOrder($gatewayToken) — Livewire server call">
+    Verifies the payment server-side, records `authorization_code` and `processor_response` in `order_payments`, and places the order.
   </Step>
 </Steps>
 
@@ -107,11 +195,11 @@ Step 3: placeOrder($token)      ← Livewire server call (server-side verificati
 
 ---
 
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Stripe" icon="stripe" href="/payments/stripe">
-    Configure API keys, webhooks, and billing address settings for Stripe.
+    Configure API keys, webhooks, trials, and billing address settings for Stripe.
   </Card>
 
   <Card title="Paddle" icon="credit-card" href="/payments/paddle">
@@ -119,10 +207,18 @@ Step 3: placeOrder($token)      ← Livewire server call (server-side verificati
   </Card>
 
   <Card title="PayPal" icon="paypal" href="/payments/paypal">
-    Enable PayPal Smart Buttons — no Composer packages required.
+    Enable PayPal Smart Buttons and one-click subscription plans — no Composer packages required.
+  </Card>
+
+  <Card title="Custom Processors" icon="plug" href="/payments/custom-processors">
+    Build an auto-discovered drop-in payment gateway with checkout UI, refunds, and webhooks.
   </Card>
 
   <Card title="Subscriptions" icon="rotate" href="/payments/subscriptions">
-    Configure recurring billing intervals, free trials, and mixed-cart rules.
+    Configure recurring billing intervals, free trials, cancellations, and mixed-cart rules.
+  </Card>
+
+  <Card title="Webhooks" icon="webhook" href="/payments/webhooks">
+    Register and verify Stripe, Paddle, PayPal, custom plugin, and inventory webhooks.
   </Card>
 </CardGroup>

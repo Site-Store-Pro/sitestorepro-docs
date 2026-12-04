@@ -1,165 +1,166 @@
 ---
 title: "Header & Footer Block Builder and CSS Theme Manager"
 sidebarTitle: "Header & Footer"
-description: "Customize the Site Store Pro header and footer with the block builder. Set CSS theme variables, background images, per-device layouts, and dynamic shortcodes."
+description: "Customize the Site Store Pro header and footer with per-device blocks, static multi-language caching, live preview, Mustache tokens, block translations, and CSS theme variables."
 ---
 
 ## Overview
 
-The **Database-Driven Header & Footer Builder** decouples layout from Blade template files. Admins define blocks with per-device content and sort orders entirely through the admin panel — no code changes required. The system is 100% backward-compatible with shortcodes, navigation menus, and plugins.
+The **Database-Driven Header & Footer Builder** decouples storefront header and footer layouts from Blade templates. You configure blocks, device visibility, placement controls, translations, CSS theme variables, and static HTML caching directly in the admin panel — while remaining compatible with CMS shortcodes, Blade directives, navigation menus, and display plugins.
 
 ---
 
-## Block Structure (`cms_builder_blocks`)
+## Block structure (`cms_builder_blocks`)
 
-Each header or footer region is made up of one or more blocks stored in the `cms_builder_blocks` table.
+Each header or footer region consists of database-backed blocks in `cms_builder_blocks`.
 
-### Block Fields
+### Block fields
 
 | Field | Description |
 | --- | --- |
-| `target_element` | CSS class target that identifies where the block renders (e.g. `site_header_container`, `footer_row1`, `footer_col1`) |
-| `type` | Block type code (see table below) |
+| `target_element` | Target container identifier (for example, `header_logo`, `site_header_container`, `footer_row1`, `footer_col1`) |
+| `type` | Block type code (`1` Header Container, `2` Header Inner Element, `3` Top Bar Column, `4` Footer Row, `5` Footer Column) |
 | `section_type` | `header` or `footer` |
-| `sort_desktop` | Sort position on desktop viewports |
-| `sort_tablet` | Sort position on tablet viewports |
-| `sort_mobile` | Sort position on mobile viewports |
-| `content_desktop` | HTML content for desktop |
-| `content_tablet` | HTML content for tablet (falls back to `content_desktop` if empty) |
-| `content_mobile` | HTML content for mobile (falls back to `content_desktop` if empty) |
+| `sort_desktop` / `sort_tablet` / `sort_mobile` | Independent drag-and-drop sort order per viewport |
+| `content_desktop` / `content_tablet` / `content_mobile` | Viewport-specific HTML content (tablet and mobile fall back to `content_desktop` when left empty) |
 
-### Block Types
-
-| `type` | Name |
-| --- | --- |
-| `1` | Header Container |
-| `2` | Header Inner Element |
-| `3` | Top Bar Column |
-| `4` | Footer Row |
-| `5` | Footer Column |
-
-<Info>
-  Device-specific content allows you to show a condensed mobile header while keeping a full-width desktop version — all from the same block record.
-</Info>
+- **Per-device visibility & reordering:** Show or hide individual blocks per viewport (`desktop`, `tablet`, `mobile`) and drag-and-drop blocks into a different visual order for each device size.
+- **Single Responsive Header Mode (`single_header_config`):** Enable this mode to maintain one unified responsive header configuration instead of managing separate desktop, tablet, and mobile block structures.
+- **Slide-out search drawers:** Header search inputs can be paired with slide-out search drawers configured per device.
 
 ---
 
-## Supported Shortcodes in Header/Footer Blocks
+## Live preview iframe
 
-Header and footer block content supports the following dynamic tokens:
+Preview unpublished or freshly adjusted header and footer changes before pushing them live using the dedicated preview endpoint:
 
-### Logo Tokens
+```text
+GET /admin/cms-header-footer/preview?device={desktop|tablet|mobile}&tab={header|footer}
+```
 
-| Token | Behavior |
+Switch device widths (`desktop`, `tablet`, `mobile`) and tabs (`header`, `footer`) directly inside the builder workspace.
+
+---
+
+## Dynamic logo and placement controls
+
+### Dynamic logo rendering (`header_logo`)
+
+<Note>
+  Site Store Pro does **not** use `{{Logo}}`, `{{Logo-Medium}}`, or `{{Logo-Small}}` tokens. Instead, any block whose `target_element === 'header_logo'` automatically invokes `renderDynamicLogo()`, which respects the `header_show_logo` and `header_show_site_title` settings.
+</Note>
+
+### Navigation, features, and search placement
+
+Control where core storefront elements mount across devices:
+
+| Setting | Purpose |
 | --- | --- |
-| `{{Logo}}` | Full-size configured site logo; falls back to default SVG icon if not configured |
-| `{{Logo-Medium}}` | Medium-size variant |
-| `{{Logo-Small}}` | Small-size variant |
+| `nav_placement` | Controls where the navigation bar container mounts inside the header layout |
+| `features_placement` | Controls placement of cart, account, and utility feature icons |
+| `top_nav_sticky` | Pins the top navigation bar to the top of the viewport while scrolling |
+| `sticky_body_offset` | Vertical offset (in pixels/CSS units) applied to page content below a sticky header/nav |
+| Per-device search placement | Controls where the storefront search bar or slide-out search trigger appears on desktop, tablet, and mobile |
 
-### UI Component Tokens
+---
 
-| Token | Output |
+## Supported Mustache tokens, shortcodes, and Blade
+
+Header and footer blocks pass through `HeaderFooterParserService` and then `ContentParserService::parse()`, giving you Mustache tokens, standard CMS shortcodes, and Blade directives (`@auth`, `@guest`, `@if`).
+
+### Mustache tokens (`HeaderFooterParserService`)
+
+| Token aliases | Rendered output |
 | --- | --- |
-| `{{Search Bar: Live Keyword Search}}` | Live keyword search input field |
-| `{{Social Media Icons (Small)}}` | Social media icon links |
-| `{{News Flash Display}}` | Alert/news ticker text |
-
-### Navigation & Link Tokens
-
-| Token | Output |
-| --- | --- |
-| `{{menu\|\|id, label}}` | Renders a dynamic list menu by ID |
+| `{{year}}`, `{{Year}}`, `#year#` | Current 4-digit year (`date('Y')`) |
+| `{{Search Bar: Live Keyword Search}}`, `{{Search Bar}}`, `{{search_bar}}` | Live keyword search bar component |
+| `{{Navigation Bar}}`, `{{navigation_bar}}`, `{{top_nav_container}}` | Primary dynamic navigation menu bar |
+| `{{Cart Features}}`, `{{cart_features}}`, `{{header_features}}`, `{{Cart & User Account Icons}}`, `{{cart_user_account_icons}}`, `{{Cart & User Account}}`, `{{cart_account}}`, `{{user_account_icons}}` | Storefront header feature icons: cart slide-out badge, account icon, and dark-mode toggle (when enabled) |
+| `{{News Flash Display}}`, `{{news_flash}}` | Storefront news flash / announcement ticker |
+| `{{Social Media Icons (Small)}}`, `{{social_icons}}` | Social media icon links |
+| `{{menu\|\|id}}` | Dynamic list menu by ID |
 | `{{category\|\|id, label}}` | Link to a category page |
 | `{{subcategory\|\|id, label}}` | Link to a subcategory page |
 | `{{brand\|\|id, label}}` | Link to a brand page |
 
-### Utility Tokens
+### Standard shortcodes and Blade directives
 
-| Token | Output |
-| --- | --- |
-| `{{year}}` or `#year#` | Current year via `date('Y')` — auto-updates every year |
-
-### Standard Shortcodes
-
-All standard shortcodes are also supported inside header/footer blocks:
+All Pipeline B shortcodes and Blade directives work inside header and footer blocks:
 
 ```text
 [plugin:slug]
 [cms-form id=N]
-[download:N]
+[download:{uuid}]
 [code-embed:N]
+[list:N]
 ```
 
 ---
 
-## CSS Theme Variable Manager
+## Static Header & Footer Caching (`HeaderFooterCacheService`)
 
-The CSS Theme Variable Manager configures custom properties injected site-wide via the `<x-site-theme-styles />` Blade component.
+For zero-query storefront header and footer rendering, use the built-in static caching system powered by `HeaderFooterCacheService`.
 
-### Accent & Header Colors
+### How it works
 
-| Setting | CSS Variable / Purpose |
-| --- | --- |
-| Primary Accent Color | Main brand color for buttons and highlights |
-| Secondary Accent Color | Supporting accent |
-| Tertiary Accent Color | Third-level accent |
-| Header Background | Header region background color |
-| Top Nav Container Background | Background of the navigation bar container |
-| Desktop Menu Font Color | Link text color in the desktop navigation |
+1. Clicking **Build Static Cache** pre-renders both the Header and Footer for **every active language × 3 viewports** (`desktop`, `tablet`, `mobile`).
+2. Rendered HTML payloads are persisted in `cms_settings` and served through Laravel's forever cache (`cms_header_cache_{langId}_{device}` and `cms_footer_cache_{langId}_{device}`) for **0-query rendering** on storefront requests.
+3. The Admin UI displays cache status metadata — including `built_at` timestamp and `lang_count` — alongside **Build Static Cache** and **Clear Static Cache** controls.
+4. **Mobile drawer auto-rebuild safeguard:** If a cached header payload is missing `id="header_mobile_drawer"`, `HeaderFooterCacheService::getHeaderHtml()` automatically rebuilds the static cache so mobile navigation never breaks after an upgrade.
 
-### Background Images
+### Artisan CLI command
 
-| Setting | Description |
-| --- | --- |
-| Header Background Image | Upload or CDN URL for header background |
-| Footer Background Image | Upload or CDN URL for footer background |
-| Background Repeat | CSS `background-repeat` value |
-| Background Size | CSS `background-size` value (e.g. `cover`, `contain`) |
-| Background Position | CSS `background-position` value (e.g. `center center`) |
+You can also rebuild or clear the static header/footer cache from deployment scripts or cron jobs:
 
-### Navigation Colors
-
-| Setting | Purpose |
-| --- | --- |
-| Link Hover Color | Color of nav links on hover |
-| Dropdown Background | Dropdown menu background |
-| Dropdown Link Color | Text color of dropdown items |
-| Dropdown Hover Color | Dropdown item hover state |
-
-### Footer Colors & Typography
-
-| Setting | Purpose |
-| --- | --- |
-| Footer Background | Footer region background color |
-| Footer Header Title Color | Section heading color inside footer |
-| Footer Link Color | Anchor link color |
-| Footer Link Hover Color | Anchor link hover color |
-| Footer General Text Color | Body/paragraph text color |
-| Footer Font Sizes | Configurable per text element |
-
-### Layout & Custom CSS
-
-| Setting | Purpose |
-| --- | --- |
-| Site Max Width | CSS `max-width` constraint for the site container |
-| Border Radii | Global button/card/input border radius |
-| Custom CSS Textarea | Additional raw CSS injected into `<x-site-theme-styles />` |
+```bash
+php artisan cms:rebuild-header-footer-cache
+php artisan cms:rebuild-header-footer-cache --clear
+```
 
 ---
 
-## Pre-seeded 5-Column Responsive Footer
+## Block translations (`CmsBuilderBlockTranslation`)
 
-Site Store Pro includes a starter footer layout with five content columns and a copyright row:
+When multiple languages are active, translate header and footer block content per language via `CmsBuilderBlockTranslation`. The builder supports:
 
-| Block | Default Content |
+- Manual per-block translation editing
+- **Inline AI translation** for an individual block
+- **Single-language queued translation**
+- **Translate All** bulk queueing across active languages
+
+<Tip>
+  After updating block translations or layout settings, rebuild the static header/footer cache if static caching is enabled so storefronts serve the updated localized markup immediately.
+</Tip>
+
+---
+
+## CSS Theme Manager (`<x-header-footer-styles />`)
+
+The CSS Theme Manager compiles your storefront theme variables and custom rules via `HeaderFooterCssManager::generateCompiledCss()` and outputs them site-wide through the `<x-header-footer-styles />` Blade component.
+
+### Configurable theme groups
+
+| Group | Included settings |
+| --- | --- |
+| **Brand & Accent Colors** | Primary, secondary, and tertiary accent colors |
+| **Header Layout & Colors** | Header background color, header height and padding, background image (upload/CDN, repeat, size, position), top nav container background, desktop menu font color |
+| **Navigation & Mobile Menu** | Link hover colors, dropdown background/text/hover colors, mobile menu background/text/accent colors |
+| **Footer Layout & Typography** | Footer background color and image, section header color, link and hover colors, general text color, configurable footer font sizes |
+| **Storefront UI Components** | Back-to-top button styling, shop view toggle colors, pagination styling, and active filter pill colors |
+| **Layout & Radii** | Site `max-width` and global button/card/input border radii |
+| **Separate Custom CSS** | Dedicated `header_custom_css` and `footer_custom_css` textareas plus **Reset to Defaults** to restore stock theme values |
+
+---
+
+## Pre-seeded 5-column responsive footer
+
+Site Store Pro ships with an editable five-column starter footer and copyright bar:
+
+| Block | Default content |
 | --- | --- |
 | `footer_col1` | Quick Navigation: Home, Shop, Featured, Brands, KB |
 | `footer_col2` | Customer Service: Cart, Checkout, Order Status, Shipping Policy, Returns |
 | `footer_col3` | Company & Legal: About, Contact, Privacy, Terms, FAQ |
-| `footer_col4` | Corporate info: address, phone, email, business hours |
+| `footer_col4` | Corporate details: address, phone, email, business hours |
 | `footer_col5` | Social media icons via `[plugin:social-icons-2026 size=md font_awesome=on]` |
 | `footer_row4` | Copyright bar with dynamic `{{year}}`, legal links, and social icons |
-
-<Note>
-  The pre-seeded footer is fully editable. Modify block content directly in the Header & Footer Builder admin interface — no template files need to be changed.
-</Note>

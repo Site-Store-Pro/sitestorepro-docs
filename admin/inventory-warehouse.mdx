@@ -1,16 +1,10 @@
 ---
 title: "Inventory and Multi-Warehouse Management in Site Store Pro"
 sidebarTitle: "Inventory"
-description: "Track stock levels across multiple warehouses, run bulk CSV imports, sync inventory via webhook API, and configure multi-location fulfillment in Site Store Pro."
+description: "Track stock levels across multiple warehouses, run 5-tab CSV/FTP/SFTP and marketplace pricing syncs, manage out-of-stock alert messages, and integrate the real-time inventory webhook API."
 ---
 
-Site Store Pro's inventory system supports multi-location stock tracking per variant — combining shelf stock, primary warehouse stock (tagged via a Primary Warehouse Location selector), and location-dependent child warehouse inventory levels into a calculated total. You can update stock in bulk via CSV import at `/admin/ecommerce/inventory`, or push real-time updates from any external WMS or ERP using the `POST /webhooks/inventory-update` webhook API. Multi-warehouse fulfillment and facility locations are managed through the Warehouse Locations panel in the Shipping Console (`/admin/ecommerce/shipping?tab=warehouses`).
-
-## Inventory Page
-
-The main inventory management interface is at `GET /admin/ecommerce/inventory` (paginated **25 items per page**).
-
-From this page you can view all variants' stock levels across locations, edit individual records, run bulk CSV imports, and navigate directly to manage warehouse locations.
+Site Store Pro's inventory system tracks stock per variant across shelf inventory, a primary warehouse facility, and unlimited child warehouse locations. From the **5-tab Inventory Console** at `GET /admin/ecommerce/inventory` (**Admin-only**), you can inspect and export stock, run high-volume CSV or FTP/SFTP imports, sync Amazon and eBay marketplace pricing, execute guarded bulk resets, or receive real-time stock pushes via `POST /webhooks/inventory-update`.
 
 ---
 
@@ -21,82 +15,130 @@ Site Store Pro uses a **multi-warehouse stock tracking** model per variant:
 | Value | Field / Relation | Description |
 | --- | --- | --- |
 | **Available Stock** | `quantity_available` | Physical shelf/pick stock under your direct control |
-| **Primary Warehouse Facility** | `location_id` | Primary default warehouse facility selected for the main warehouse stock level |
-| **Main Warehouse Stock Level** | `warehouse_stock_level` | Remote/main warehouse stock quantity assigned to the primary warehouse facility |
-| **Child Warehouse Stocks** | `product_inventory_warehouses` | Warehouse-specific inventory levels assigned per additional warehouse location |
-| **Reserved Stock** | `reserved_stock` | Quantities set aside or allocated to pending orders |
+| **Primary Warehouse Facility** | `location_id` | Default primary warehouse facility assigned to the main warehouse stock level |
+| **Main Warehouse Stock Level** | `warehouse_stock_level` | Remote/main warehouse quantity assigned to the primary facility |
+| **Child Warehouse Stocks** | `product_inventory_warehouses` | Additional warehouse-specific stock rows assigned per child facility |
+| **Reserved Stock** | `reserved_stock` | Quantities allocated to pending orders |
 
 <Note>
-  **Mutual Exclusion Rule**: The **Primary Warehouse Facility** selector and **Child Warehouse Location** stock lines are mutually exclusive. Once a facility is assigned as Primary (`location_id`), it is excluded from selection in child warehouse lines, preventing duplicate warehouse counting.
+  **Mutual Exclusion Rule:** The **Primary Warehouse Facility** (`location_id`) and **Child Warehouse Location** stock lines are mutually exclusive. Once a facility is assigned as Primary, it is excluded from child warehouse lines to prevent double counting.
 </Note>
 
 ### Calculation Toggle
 
-An admin checkbox (`use_warehouse_stock = 1`) on each inventory record controls which formula is used:
+Each inventory record includes a `use_warehouse_stock` checkbox controlling the total formula:
 
 <Tabs>
-  <Tab title="Toggle ON">
+  <Tab title="Toggle ON (use_warehouse_stock = 1)">
     ```text
     Available Stock + Main Warehouse Stock + SUM(Child Warehouse Stocks) - Reserved Stock = Calculated Inventory Total
     ```
 
-    Shelf stock, main warehouse stock, and all assigned child warehouse inventory levels are summed, then reserved quantities are deducted.
+    Shelf stock, main warehouse stock, and all child warehouse rows are summed, then reserved stock is deducted.
   </Tab>
-  <Tab title="Toggle OFF">
+  <Tab title="Toggle OFF (use_warehouse_stock = 0)">
     ```text
     Available Stock - Reserved Stock = Calculated Inventory Total
     ```
 
-    Only local shelf stock is used; all main and child warehouse stock levels are ignored in the calculation.
+    Only local shelf stock is counted; main and child warehouse quantities are ignored.
   </Tab>
 </Tabs>
 
 ### Real-Time Calculator & Child Builder
 
-A **dynamic totals preview** is displayed on the product variant inventory edit panel. As you adjust `Available Stock`, `Main Warehouse Stock`, `Reserved Stock`, or add/modify **Warehouse Location Stock Lines**, the calculated **Total Available Calculated Stock** updates in real time — before clicking Save.
-
-A direct link to **Manage Warehouses & Fulfillment Locations** (`/admin/ecommerce/shipping?tab=warehouses`) is included directly inside the variant inventory section.
+On the variant inventory edit panel, the **Total Available Calculated Stock** updates in real time as you adjust `Available Stock`, `Main Warehouse Stock`, `Reserved Stock`, or child warehouse rows — before saving. A direct link to **Manage Warehouses & Fulfillment Locations** (`/admin/ecommerce/shipping?tab=warehouses`) is provided inline.
 
 ---
 
-## Bulk CSV Import
+## 5-Tab Inventory Console
 
-Update large numbers of SKUs at once using the CSV import tool built directly into the **Stock Control panel** at `/admin/ecommerce/inventory`.
+Navigate to `GET /admin/ecommerce/inventory` (**Admin-only**) to access all five operational tabs:
 
-### File Format
+### Tab 1 — Stock Control
 
-Files may be **comma-separated** or **pipe-separated**:
+Paginated at **25 items per page**, Stock Control gives you a live overview of every variant:
 
-```text
-SKU|stock_level|warehouse_level|locationid
-```
+- **Live Search:** Filter variants instantly by product title, SKU, or part number.
+- **Columns Displayed:** **Cost**, **Retail**, **Shelf** (`quantity_available`), **Main Whse** (`warehouse_stock_level`), **Child Facilities**, **Use Whse** toggle, **Reserved**, and **Total** (digital downloadable items display a **`Digital`** badge instead of numeric stock).
+- **Export Inventory CSV:** Streams a **14-column CSV** download named `multi_warehouse_inventory_export_YYYY-MM-DD.csv` covering all variants and warehouse breakdowns without exhausting PHP memory.
 
-**Example rows:**
+### Tab 2 — CSV Stock & Cost Import Wizard
 
-```text
-SKU-AAA-001|50|200|1
-SKU-BBB-002,30,100,2
-SKU-CCC-003|0|500|1
-```
+A 3-step high-throughput wizard engineered for **10,000–60,000+ row** supplier feeds:
 
-### Field Mappings
+<Steps>
+  <Step title="1. Upload File">
+    Upload a `.csv`, `.txt`, or `.tsv` file up to **200 MB**. The importer automatically strips UTF-8 BOM headers and auto-detects the delimiter (`,`, `|`, `\t`, or `;`).
+  </Step>
+  <Step title="2. Map Columns & Configure Rules">
+    Map your file columns to **`SKU`**, **`Unit Cost`**, and **`Stock Level`** using a live **5-row preview** table, and configure:
 
-| Column | Maps To | Description |
-| --- | --- | --- |
-| `SKU` | Auto-match by SKU | Matches an existing product variant by its SKU |
-| `stock_level` | `quantity_available` | Updates the available/shelf stock level |
-| `warehouse_level` | `warehouse_stock_level` | Updates the main external warehouse stock level |
-| `locationid` | `location_id` | Assigns or moves the record to the specified primary warehouse location |
+    - **Cost / MSRP Markup or Discount %:** Adjust retail pricing from **`-99.99%`** to **`+1000%`** based on imported unit cost
+    - **Stock Update Mode:** Choose **Replace** (overwrite current stock) or **Add** (increment current stock)
+    - **Auto-Enable Search Visibility:** Optionally re-enable `show_in_results` when out-of-stock SKUs are restocked
+  </Step>
+  <Step title="3. Review Import Results">
+    The chunked engine processes **1,000-row chunks** with `O(1)` in-memory lookup and SKU / UPC / EAN / GTIN normalization. When complete, review **4 KPI summary cards** and the **first-100 rows log**.
+  </Step>
+</Steps>
 
-<Note>
-  The import **auto-matches by SKU**. Any row whose SKU does not match an existing variant is skipped and logged in the import report.
-</Note>
+### Tab 3 — FTP / SFTP Sync Wizard
+
+Pull supplier inventory feeds directly from remote servers using the same column-mapping, cost-markup, replace/add, and search-visibility pipeline as Tab 2:
+
+- **Supported Protocols:** **FTP**, **FTPS (Explicit)**, **FTPS (Implicit)**, and **SFTP**
+- **Auto Port Sync:** Automatically switches the default port between **`21`** (FTP/FTPS) and **`22`** (SFTP) when changing protocol
+- **Resilient Transport Fallback:** SFTP/FTPS connections automatically fall back across `phpseclib3`, `ssh2`, and `cURL` depending on server extensions
+- **Save Credentials:** Store host, port, username, password, and remote file path securely for one-click recurring syncs
+
+### Tab 4 — Marketplace (Amazon / eBay) Pricing Sync
+
+Recalculate marketplace price overrides in bulk from each variant's stored `item_cost`:
+
+- **Channel Scope:** Choose **Both**, **Amazon Only**, or **eBay Only**
+- **Markup Percentage:** Apply a **`0%` to `1000%`** markup over `item_cost`
+- **Automatic Activation & Safety:** Enables the corresponding marketplace listing flag on updated variants while automatically skipping SKUs with missing or `$0.00` unit cost
+
+### Tab 5 — Bulk Tools & Reset
+
+High-impact catalog actions protected by **dual safety gating** (both a confirmation checkbox and a typed confirmation keyword are required):
+
+<Warning>
+  - **Hide Zero-Price Products:** Sets `show_in_results = 0` on products with `$0.00` pricing. Requires checking the confirmation box and typing **`HIDE`**.
+  - **Danger Zone — Zero Inventory Reset:** Resets every row in `products_inventory` and `product_inventory_warehouses` to `0`. Requires checking the confirmation box and typing **`RESET`**. This action cannot be undone.
+</Warning>
+
+---
+
+## Real-Time Cart & Checkout Inventory Validation
+
+Site Store Pro runs `InventoryCheckService` across cart updates, checkout entry, and final order submission to prevent overselling:
+
+- Validates requested quantities against live available stock (accounting for multi-warehouse fulfillment and reserved quantities).
+- Blocks checkout with customer-facing alerts powered by translatable site labels:
+  - `checkout.inventory_out_of_stock_single` (single item shortage)
+  - `checkout.inventory_out_of_stock_multiple` (multiple items out of stock or exceeding available quantity)
+
+Customize both labels at `/admin/languages` or `/admin/site-labels`.
+
+---
+
+## Inventory Alert Messages
+
+Manage reusable out-of-stock notices at `GET /admin/inventory-alerts` (**Admin-only**).
+
+- **Full CRUD:** Create, edit, and delete named alert messages (e.g., `"Back in stock next week — pre-order open"` or `"Seasonal item — check back in Fall"`).
+- **Sort Order & Active Toggle:** Control selector ordering and availability in the product editor's **Out-of-Stock Message** dropdown.
+- **Product Usage Count:** See how many products currently reference each alert message before modifying or removing it.
+- **Safe Deletion (`nullOnDelete`):** Deleting an alert message safely clears `inventory_alert_id` on linked products and automatically reverts them to the default **`"Currently Unavailable"`** message.
+- **Multilingual Support:** Translate each alert message per enabled language directly inside the panel, including one-click OpenAI **AI Translate**.
 
 ---
 
 ## Automated Inventory Webhook API
 
-For real-time inventory sync from external WMS, ERP, or fulfillment systems, Site Store Pro provides a dedicated webhook endpoint that supports both primary and location-dependent warehouse updates.
+Push real-time inventory updates from any external WMS, ERP, or fulfillment system.
 
 ### Endpoint
 
@@ -105,12 +147,12 @@ POST /webhooks/inventory-update
 ```
 
 <Note>
-  CSRF verification is **bypassed automatically** for this endpoint — no CSRF token is required in webhook payloads.
+  CSRF verification is **bypassed automatically** for this webhook endpoint.
 </Note>
 
 ### Authentication
 
-The request must include **one** of the following credentials, all matching the `INVENTORY_WEBHOOK_SECRET` environment variable:
+Authenticate requests using any **one** of the following methods, matched against `config('services.inventory_webhook.token')` (backed by the `INVENTORY_WEBHOOK_SECRET` environment variable):
 
 | Method | How to Pass |
 | --- | --- |
@@ -126,32 +168,30 @@ The request must include **one** of the following credentials, all matching the 
   "stock_level": 150,
   "warehouse_level": 80,
   "use_warehouse_stock": true,
-  "location_id": 2,
+  "location_id": 1,
   "warehouse_stocks": [
-    { "warehouse_location_id": 1, "stock_level": 50 },
-    { "warehouse_location_id": 2, "stock_level": 30 }
+    { "warehouse_location_id": 2, "stock_level": 50 },
+    { "warehouse_location_id": 3, "stock_level": 30 }
   ]
 }
 ```
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `sku` | string | SKU of the variant to update (Required) |
-| `stock_level` | integer | New available/shelf stock level |
-| `warehouse_level` | integer | New main external warehouse stock level |
-| `use_warehouse_stock` | boolean | Whether to apply the warehouse stock calculation formula |
-| `location_id` | integer | Primary warehouse location ID |
-| `warehouse_stocks` | array | Optional array of warehouse-specific stock levels |
-| `warehouse_stocks.*.warehouse_location_id` | integer | Valid ID from `warehouse_locations` table |
-| `warehouse_stocks.*.stock_level` | integer | Assigned stock quantity for this warehouse location |
+| `sku` | string | SKU of the variant to update (**Required**) |
+| `stock_level` | integer | New shelf/available stock (`quantity_available`, min `0`) |
+| `warehouse_level` | integer | New main warehouse stock (`warehouse_stock_level`, min `0`) |
+| `use_warehouse_stock` | boolean | Whether to include warehouse stock in the calculated total |
+| `location_id` | integer | Primary warehouse facility ID (min `1`) |
+| `warehouse_stocks` | array | Optional array of child warehouse stock rows — **replaces all existing child warehouse rows** for this variant when included |
+| `warehouse_stocks.*.warehouse_location_id` | integer | Valid ID in `warehouse_locations` |
+| `warehouse_stocks.*.stock_level` | integer | Assigned stock quantity for that facility (min `0`) |
 
-### Response
-
-A successful call returns the **JSON representation of the updated inventory record** including assigned warehouse child stocks and the newly calculated inventory total.
+### Responses & Status Codes
 
 <CodeGroup>
 
-```json Success Response
+```json 200 Success
 {
   "status": "success",
   "message": "Inventory for SKU 'SKU-AAA-123' updated successfully.",
@@ -174,7 +214,7 @@ A successful call returns the **JSON representation of the updated inventory rec
 }
 ```
 
-```json Error Response (Unauthorized)
+```json 401 Unauthorized
 {
   "status": "error",
   "message": "Unauthorized: Invalid or missing webhook token."
@@ -183,13 +223,19 @@ A successful call returns the **JSON representation of the updated inventory rec
 
 </CodeGroup>
 
+| HTTP Status | Condition |
+| --- | --- |
+| `200` | Inventory updated successfully |
+| `400` | Payload contained no updatable inventory fields or `warehouse_stocks` |
+| `401` | Missing or invalid webhook token |
+| `404` | No `ProductVariant` found matching the provided `sku` |
+| `422` | Parameter validation failed (returns field-level `errors`) |
+
 ---
 
 ## Multi-Warehouse Locations Architecture
 
 ### Database Schema
-
-The `warehouse_locations` table stores facility details, while `product_inventory_warehouses` links specific stock levels to inventory records:
 
 ```text
 ProductVariant
@@ -197,30 +243,33 @@ ProductVariant
                  └── HasMany → ProductInventoryWarehouse (`product_inventory_warehouses`)
 ```
 
-| Table | Column | Description |
+| Table | Columns | Description |
 | --- | --- | --- |
-| `warehouse_locations` | `id`, `name`, `code`, `address`, `state_code`, `country_code`, `is_active` | Facility metadata and regional location codes |
-| `product_inventory_warehouses` | `product_inventory_id`, `warehouse_location_id`, `stock_level` | Dependent stock levels assigned per warehouse location |
+| `warehouse_locations` | `id`, `name`, `code`, `address`, `state_code`, `country_code`, `is_active` | Facility metadata and regional codes |
+| `product_inventory_warehouses` | `product_inventory_id`, `warehouse_location_id`, `stock_level` | Child stock rows per facility |
 
 ### Fulfillment Origin & Available Stock Resolution
 
-At checkout and storefront product views, Site Store Pro resolves available stock via:
+At checkout and on product pages, Site Store Pro resolves available stock via:
 
 ```php
 $variant->inventory->available_stock
-// or for location-based address matching:
+// or with address-aware regional matching:
 $variant->getStockForFulfillment($countryCode, $stateCode)
 ```
 
 <Steps>
+  <Step title="Digital Item Bypass">
+    Digital downloadable variants (`download_item = 1`) bypass warehouse stock lookups and return **`999999`** available units.
+  </Step>
   <Step title="Region Match">
-    Checks for an **active warehouse** whose `state_code` and/or `country_code` matches the buyer's shipping address.
+    For physical items, Site Store Pro checks for an **active warehouse** whose `state_code` and/or `country_code` matches the buyer's shipping address.
   </Step>
   <Step title="Calculated Total Fallback">
-    If no regional match is found, **sums available shelf stock, main warehouse stock, and child warehouse stock levels** (minus reserved stock) to determine total available inventory.
+    If no regional warehouse matches, Site Store Pro sums shelf stock, main warehouse stock, and child warehouse rows (minus reserved stock) according to `use_warehouse_stock`.
   </Step>
   <Step title="Order Deduction">
-    At point of order confirmation, stock is decremented from the designated warehouse location closest to the buyer.
+    Upon order confirmation, stock is decremented from the designated fulfillment location closest to the buyer.
   </Step>
 </Steps>
 
@@ -228,26 +277,22 @@ $variant->getStockForFulfillment($countryCode, $stateCode)
 
 ## Warehouse Locations Admin Panel
 
-Warehouse location management is available in the **Warehouse Locations sub-panel** inside the Shipping Console:
-
-`/admin/ecommerce/shipping?tab=warehouses`
-
-Full **CRUD operations** are supported:
+Manage fulfillment warehouses in the Shipping Console at `/admin/ecommerce/shipping?tab=warehouses`:
 
 <CardGroup cols={3}>
   <Card title="Add Location" icon="plus">
-    Create a new fulfillment warehouse with name, code, address, region codes, and ShipStation carrier ID
+    Create a fulfillment warehouse with name, code, address, region codes, and ShipStation carrier ID
   </Card>
 
   <Card title="Edit Location" icon="pencil">
-    Update any field on an existing warehouse, including activating or deactivating it
+    Update warehouse metadata or toggle active/inactive status
   </Card>
 
   <Card title="Delete Location" icon="trash">
-    Remove a warehouse location (ensure all inventory records are reassigned first)
+    Remove a warehouse location after reassigning or zeroing its stock
   </Card>
 </CardGroup>
 
 <Warning>
-  Deleting a warehouse location that still has associated child inventory records will cascade and remove child inventory entries for that location. Reassign or zero-out location stock levels before deletion.
+  Deleting a warehouse location that still has associated child inventory records cascades and removes those child entries. Reassign or zero-out location stock levels first.
 </Warning>

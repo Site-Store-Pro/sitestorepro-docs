@@ -1,42 +1,52 @@
 ---
 title: "List Menus, Shortcodes, and Dual Pipeline Reference"
 sidebarTitle: "List Menus"
-description: "Build reusable link lists in Site Store Pro and embed them with [list:N]. Covers all shortcode types and the dual-pipeline processing system."
+description: "Build reusable link lists in Site Store Pro and embed them with [list:N]. Covers admin routes, item translations, shortcode syntax, and the dual-pipeline processing architecture."
 ---
 
-List Menus are reusable, drag-and-drop ordered link collections that you can embed anywhere on your store using the `[list:N]` shortcode. This page covers the builder interface, the full shortcode syntax reference, and how Site Store Pro's dual-pipeline processing system resolves shortcodes across different content areas.
+List Menus are reusable, drag-and-drop ordered link collections that you can embed anywhere on your store using `[list:N]`. This reference covers the List Menu Builder, per-menu styling and translations, all supported shortcodes, and how Site Store Pro's two processing pipelines resolve shortcodes and Blade directives across different content areas.
 
-## List Menu Builder
+## Admin routes
 
-Navigate to **Admin → CMS → List Menus**.
+| Action | Path |
+| --- | --- |
+| List menus index | `/admin/cms-list-menus` |
+| Edit list menu | `/admin/cms-list-menus/{id}/edit` |
 
 <Warning>
   Access to the List Menu Builder is restricted to **Admin accounts** only. Other user roles receive a `403 Forbidden` response.
 </Warning>
 
-### Builder Features
+---
+
+## List Menu Builder features
 
 | Feature | Detail |
 | --- | --- |
-| **Drag-and-drop reordering** | Powered by SortableJS \+ Alpine.js; sort offsets are saved to the database immediately on drop |
-| **Inline Saving** | A green **Save** button (using Livewire `wire:dirty`) appears automatically when any list item field has unsaved changes |
-| **Creation Safety Resave** | When adding a new item, all existing items are pre-saved first to prevent data loss during concurrent editing |
-| **Dynamic Link Generator Sidebar** | Live search across CMS Pages, Products, Categories, and Brands — max 25 results per query |
-| **Shortcode Badges** | Click a result to copy its shortcode, or drag it directly into a list item input field |
+| **Drag-and-drop reordering** | Powered by SortableJS and Alpine.js; sort offsets save to the database immediately on drop |
+| **Inline saving** | A green **Save** button (using Livewire `wire:dirty`) appears automatically whenever any list item has unsaved changes |
+| **Creation safety resave** | Adding a new item pre-saves all existing items first to prevent accidental data loss |
+| **Dynamic Link Generator sidebar** | Live search across CMS Pages, Products, Categories, and Brands (up to 25 results per query) |
+| **Shortcode badges** | Click a result to copy its shortcode, or drag it directly into a list item field |
+| **Per-menu custom CSS (`custom_css`)** | Define scoped styles per list menu; CSS is automatically minified via `CssMinifierService` before output |
+| **List menu item translations** | When additional languages are active, translate list item labels manually or with **inline AI translation** |
+
+### Broken target and missing menu fallbacks
+
+- If a shortcode inside a list item points to a missing, inactive, or deleted page, product, category, or brand, the renderer outputs a non-clickable `<span>` fallback so the list structure stays intact.
+- If `[list:N]` references a non-existent or inactive list menu ID, the renderer outputs `<!-- List Menu #N not found -->`.
 
 ---
 
-## Shortcode Syntax Reference
+## Shortcode syntax reference
 
-### List Menu Embed
+### List menu embed
 
 ```text
 [list:{id}]
 ```
 
-Embeds the entire named list menu inline.
-
-### Navigation Link Shortcodes
+### Navigation link shortcodes
 
 ```text
 [page:id]
@@ -52,14 +62,15 @@ Embeds the entire named list menu inline.
 [brand:id label="Custom Anchor Text"]
 ```
 
-### Plugin, Download, and Form Shortcodes
+### Site URL, plugin, download, embed, and form shortcodes
 
 ```text
-[plugin:slug params]          — embed a display plugin
-[download:N]                  — embed a CMS download
-[download:N label="Custom Text"]
-[code-embed:N]                — embed a code/video snippet
-[cms-form id=N]               — embed a contact form
+[site_url]                            — resolves to the store's base URL
+[plugin:slug params]                  — embeds a display plugin
+[download:{uuid}]                     — embeds a CMS download (legacy [download:{id}] also supported)
+[download:{uuid} label="Custom Text"]
+[code-embed:N]                        — embeds a code/video snippet
+[cms-form id=N]                       — embeds a CMS form
 ```
 
 ### Examples
@@ -70,52 +81,51 @@ Embeds the entire named list menu inline.
 [category:5]
 [brand:3 label="Browse Acme Products"]
 [list:2]
-[download:7 label="Firmware v2.4.1 (ZIP)"]
-[code-embed:3 label="Product Demo Video"]
+[download:550e8400-e29b-41d4-a716-446655440000 label="Firmware v2.4.1 (ZIP)"]
+[code-embed:3]
 [cms-form id=1]
+[plugin:faqs-2026 open_first=true]
 ```
 
 ---
 
-## Shortcode Support Matrix
+## Shortcode support matrix
 
-| Content Field | list / page / product / category / brand | download | plugin | Blade `@auth` |
-| --- | :-: | :-: | :-: | :-: |
-| CMS Page main body | ✅ Pipeline A | ✅ Pipeline B | ✅ Pipeline B | ✅ Pipeline B |
-| CMS Page left sidebar | ✅ A | ✅ B | ✅ B | ✅ B |
-| CMS Page right sidebar | ✅ A | ✅ B | ✅ B | ✅ B |
-| Product short description | ✅ A | ✅ B | ✅ B | ✅ B |
-| Product long description | ✅ A | ✅ B | ✅ B | ✅ B |
-| List menu items | ✅ A | ✅ A¹ | ✅ A¹ | ❌ |
-| Site footer / header layouts | ✅ A | ❌ | ❌ | ❌ |
-
-> ¹ List menu items run through Pipeline A, which also resolves `download` and `plugin` shortcodes when used within list content.
+| Content field | `list` / `page` / `product` / `category` / `brand` | `[site_url]` / `download` / `plugin` / `code-embed` / `cms-form` | Blade `@auth` & directives |
+| --- | :-: | :-: | :-: |
+| CMS page main body | ✅ Pipeline A | ✅ Pipeline B (+ A) | ✅ Pipeline B |
+| CMS page left sidebar | ✅ Pipeline A | ✅ Pipeline B (+ A) | ✅ Pipeline B |
+| CMS page right sidebar | ✅ Pipeline A | ✅ Pipeline B (+ A) | ✅ Pipeline B |
+| Product short description | ✅ Pipeline A | ✅ Pipeline B (+ A) | ✅ Pipeline B |
+| Product long description | ✅ Pipeline A | ✅ Pipeline B (+ A) | ✅ Pipeline B |
+| List menu items | ✅ Pipeline A | ✅ Pipeline A | ❌ |
+| Header & footer blocks | ✅ Pipeline A | ✅ Pipeline B | ✅ Pipeline B |
 
 ---
 
-## Dual-Pipeline Processing System
+## Dual-pipeline processing architecture
 
-Site Store Pro uses two separate processing pipelines for shortcode resolution and dynamic content rendering.
+Site Store Pro processes dynamic content through two complementary pipelines:
 
-### Pipeline A — ShortcodeProcessor
+### Pipeline A — `ProcessShortcodes` middleware and `ListMenuRenderer`
 
-Handles structural link and list shortcodes:
+Runs on public HTML responses via the `ProcessShortcodes` middleware and delegates list menu expansion to `ListMenuRenderer::render()` and `ListMenuRenderer::parseItemContent()`:
 
-- `[list:N]` — renders a named list menu
-- `[page:id]`, `[product:id]`, `[category:id]`, `[brand:id]` — resolves to anchor links
-- `[download:N]`, `[plugin:slug]` (when resolved from within a list menu item)
+- Resolves `[list:N]` and link shortcodes (`[page:id]`, `[product:id]`, `[category:id]`, `[brand:id]`).
+- Calls `ShortcodeProcessor::process()` as part of parsing, meaning `[site_url]`, `[cms-form]`, `[code-embed]`, `[download]`, and `[plugin]` shortcodes all work inside List Menu items and across public HTML responses.
+- Does **not** evaluate Blade directives.
 
-### Pipeline B — Dynamic Blade Parser
+### Pipeline B — `ContentParserService::parse()` (aliased as `ShortcodeParser::parse()`)
 
-Runs after Pipeline A on CMS page bodies, sidebars, and product descriptions. Adds support for:
+Runs on CMS page bodies, sidebars, product descriptions, and Header/Footer blocks (via `HeaderFooterParserService` → `ContentParserService::parse()`). Execution happens in three exact stages:
 
-- `[download:N]` — CMS file delivery
-- `[plugin:slug]` — display plugin embeds
-- Inline **Laravel Blade directives**
+1. **`Blade::render()`** — Compiles inline Laravel Blade directives (`@auth`, `@guest`, `@if`, etc.) with implicit access to the authenticated `$user` variable when logged in.
+2. **`ShortcodeProcessor::process()`** — Expands `[cms-form]`, `[code-embed]`, `[download]`, `[plugin]`, and `[site_url]` shortcodes.
+3. **`minifyEmbeddedStyles()`** — Finds embedded `<style>` blocks in the rendered output and minifies them with `CssMinifierService`.
 
-#### Blade Directives in CMS Content
+#### Blade directives in CMS and header/footer content
 
-Pipeline B enables authenticated-user content gating directly in the TinyMCE editor:
+Because `Blade::render()` runs first in Pipeline B, you can conditionally show different markup or shortcodes to signed-in customers in CMS pages, product descriptions, and header/footer blocks:
 
 ```html
 @auth
@@ -126,5 +136,5 @@ Pipeline B enables authenticated-user content gating directly in the TinyMCE edi
 ```
 
 <Info>
-  Blade directives (`@auth`, `@guest`, `@if`, etc.) are only supported in content processed by **Pipeline B** — CMS page bodies, sidebars, and product descriptions. They are **not** supported in list menu items or header/footer blocks.
+  Header and footer blocks pass through `HeaderFooterParserService` and then `ContentParserService::parse()`, so they support `[download]`, `[plugin]`, `[code-embed]`, `[cms-form]`, and Blade directives (`@auth`, `@guest`, `@if`) alongside header/footer Mustache tokens.
 </Info>

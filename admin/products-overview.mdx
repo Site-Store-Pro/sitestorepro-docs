@@ -1,16 +1,65 @@
 ---
 title: "Site Store Pro Admin: Manage Products, Categories, and Brands"
 sidebarTitle: "Products"
-description: "Create, edit, and organize products in Site Store Pro — catalog management, cross-selling, category and brand admin, image sets, and rich-text descriptions."
+description: "Create, edit, and organize products in Site Store Pro — catalog management, cross-selling, category and brand admin, image sets, translations, and rich-text descriptions."
 ---
 
-The Products section of the Site Store Pro admin panel is your central workspace for building and maintaining your catalog. From the main listing at `/admin/ecommerce/products` you can search and filter your products, jump directly to any product editor, and manage categories, brands, and images — all in one place. Each product edit page features a sticky anchor quick-nav bar, a TinyMCE rich-text editor, a cross-selling panel, and full control over image sets, orientations, and alt text.
+The Products section of the Site Store Pro admin panel is your central workspace for building and maintaining your catalog. From `/admin/ecommerce/products` you can search and filter products, create new items with AI-assisted content generation, edit variants and image sets, configure cross-selling, and manage categories and brands.
+
+<Note>
+  **Role Access:** Product catalog routes (`/admin/ecommerce/products`, `/create`, and `/{id}/edit`) use `order_processor` access and are available to both **Admin** and **Order Processor** roles. **Categories** (`/admin/ecommerce/categories`) and **Brands** (`/admin/ecommerce/brands`) are **Admin-only**.
+</Note>
+
+---
 
 ## Product Catalog
 
-The main product catalog is accessible at `GET /admin/ecommerce/products` and displays **25 products per page**. From here you can search, filter, and jump directly to any product's edit page.
+Access the main product catalog at `GET /admin/ecommerce/products` (**25 products per page**).
 
-At the top of the product list, the **Recently Edited Products** dashboard widget shows the **5 most recently edited products**, each with a thumbnail, title, price range, and last-edited timestamp. Quick **Edit** and **View Site** links are provided for each entry so you can jump directly back to work or preview the live page.
+At the top of the catalog, the **Recently Edited Products** widget displays the **5 most recently edited products** with each item's thumbnail, title, price range, and last-edited timestamp, plus quick **Edit**, **Duplicate**, and **View Site** links.
+
+### Live Search & Advanced Filters
+
+Use the top search bar for live keyword filtering across product **title**, **descriptions**, **SEO slug**, and **variant SKU**.
+
+Expand the collapsible **Advanced Filters** panel to narrow large catalogs by:
+
+| Filter | Options |
+| --- | --- |
+| **Brand** | Filter by any configured brand |
+| **Product Type** | **Shippable**, **Digital**, **Event**, or **Featured** |
+| **Stock Status** | In Stock, Low Stock, or Out of Stock |
+| **Active Status** | Active or Inactive |
+| **Price Range** | Minimum (`Min`) and maximum (`Max`) retail price |
+| **Sort Order** | 8 sort options (newest, oldest, title A–Z / Z–A, price low–high / high–low, recently updated, and more) |
+| **Attribute Key / Value** | Filter by JSON variant attribute keys and values (e.g., `Color` = `Black`) |
+| **Categories** | 2-level nested category checkboxes |
+
+### Inline Controls, Row Actions & Multi-Delete Safety
+
+- **Inline Active / Inactive Toggle:** Flip a product's live status directly from the catalog list. Setting a product to **Inactive** immediately returns `404` on its storefront page.
+- **Expandable Variant Preview Rows:** Expand any product row to inspect its variants, SKUs, prices, and stock levels without opening the full editor.
+- **Row Quick Actions:**
+  - **Edit** — opens `/admin/ecommerce/products/{id}/edit`
+  - **Add Price | Variant** — opens `/admin/ecommerce/products/{id}/edit?create_variant=1` directly into the new-variant form
+  - **Duplicate** — launches the centered duplication modal (see [Product Duplication](/admin/product-duplication))
+  - **Delete** — opens a single-item deletion confirmation modal
+
+<Warning>
+  **Multi-Delete Safety Gating:** Site Store Pro intentionally restricts product deletion to **one item at a time**. There is no bulk checkbox multi-delete — clicking **Delete** opens a confirmation modal that displays the exact product title before permanent removal.
+</Warning>
+
+---
+
+## Add New Product
+
+Navigate to `GET /admin/ecommerce/products/create` to create a new product:
+
+- **Active Toggle & Auto-Slug:** Toggle live visibility immediately; typing a product title automatically generates a unique SEO slug (editable before saving).
+- **4 Key Feature Bullet Points:** Dedicated `bullet_point_1` through `bullet_point_4` fields for structured feature highlights.
+- **TinyMCE Rich-Text Editors:** Full WYSIWYG editing with Supercode HTML source view and inline image uploads.
+- **OpenAI AI Content Generator:** When `config('ai.openai_api_key')` is configured, generate product copy directly inside the creation form.
+- **4 Right-Edge Helper Drawers:** Slide-out panels on the right edge provide instant insertable references for **Widgets**, **Plugins**, **Shortcodes**, and **Links**.
 
 ---
 
@@ -18,50 +67,74 @@ At the top of the product list, the **Recently Edited Products** dashboard widge
 
 Navigate to `GET /admin/ecommerce/products/{id}/edit` to open the full product editor.
 
-### Anchor Quick-Nav Bar
+### Anchor Quick-Nav Bar, Sidebar & Save Controls
 
-A sticky navigation bar at the top of the edit page provides instant jump-links to each major section:
+The top flex navigation bar provides **6 section jump-links** plus a storefront preview button:
 
-<CardGroup cols={4}>
+<CardGroup cols={3}>
   <Card title="Product Details" icon="tag">
-    Core fields: title, descriptions, categories, brand, images
+    Title, slug, bullet points, descriptions, categories, brand, and search keywords
   </Card>
 
-  <Card title="Prices & Variants" icon="dollar-sign">
-    Pricing tiers, variant attributes, subscription IDs
+  <Card title="Pricing | Variants | Images | Downloads" icon="dollar-sign">
+    Variants, pricing tiers, tax control, image sets, digital files, and subscriptions
   </Card>
 
   <Card title="Advanced Settings" icon="sliders">
-    Checkout behavior, layout, redirects, featured flag
+    Checkout behavior, display flags, Quick Shop, Direct Order Matrix, and alerts
   </Card>
 
-  <Card title="View Product Page" icon="arrow-up-right-from-square">
-    Opens the live storefront page for this product
+  <Card title="Layout & Video" icon="film">
+    6 storefront page layout templates and responsive video embeds
+  </Card>
+
+  <Card title="Customization & Personalization" icon="wand-magic-sparkles">
+    Dynamic customization fields and variant personalization options
+  </Card>
+
+  <Card title="Cross-Selling" icon="shuffle">
+    Related product recommendations for product pages and post-cart views
   </Card>
 </CardGroup>
+
+- **View Product Page:** Top-bar button that opens the live storefront URL in a new tab.
+- **Collapsible Left Sidebar:** Mirrors the section navigation and includes a dedicated **Translations** jump-link.
+- **Fixed Bottom-Right Save All Sections Button:** Synchronizes and saves every section on the page in one action.
+- **Sticky Floating Save Error Overlay:** If validation fails on any section, a floating error banner lists all issues with a **Jump to first error** button that scrolls directly to the offending field.
+
+### Productivity, Search Indexing & Multilingual Translations
+
+- **4 Key Feature Bullet Points:** Edit `bullet_point_1`–`bullet_point_4` for scannable highlights on product pages and marketplace feeds.
+- **Search Index Keywords & Lock Control:** Manage custom storefront search terms in `product_search_index`. Enable `product_search_index_locked` to prevent automated keyword refreshes from overwriting your curated keywords.
+- **Multilingual Product Translations:** Open the **Translations** panel from the left sidebar to localize product titles, descriptions, bullet points, and SEO metadata per enabled language. Click **✦ Generate Translation** for inline OpenAI translation of a single locale, or use **Queue Bulk Job** to translate multiple locales asynchronously in the background.
 
 ---
 
 ## Product Descriptions
 
-### Long Description (TinyMCE Rich Text Editor)
+All **4 product description fields** use the full **TinyMCE** rich-text editor with **Supercode** (Ace Editor, Monokai theme), direct image uploads via `POST /admin/cms-pages/upload-image`, and custom Tailwind `style_formats`:
 
-The **Long Description** field uses the full TinyMCE editor with the complete toolbar:
+| Field | Storefront Usage |
+| --- | --- |
+| **Short Description (Standard Item View)** | Primary summary shown on the product detail page |
+| **Search Results Description** | Optional override shown on `/shop`, Featured Items widgets, and Cross-Selling cards |
+| **Quick Shop Modal Short Description** | Optional override shown inside the Quick Shop modal only |
+| **Long Description** | Full rich-text product specification, tabs, embeds, and details |
 
 <Accordion title="TinyMCE Toolbar Features">
-  - **Styles** — paragraph, heading (H1–H6), and preformatted styles
+  - **Custom Tailwind `style_formats`** — paragraph, headings (H1–H6), callouts, badges, and preformatted blocks
   - **Bold / Italic / Underline / Strikethrough**
   - **Ordered and unordered lists**
   - **Text alignment** — left, center, right, justify
   - **Link insertion** — internal or external URLs
-  - **Image insertion** — insert images from URL or uploaded media
-  - **Supercode** — inline code block mode (see below)
+  - **Image insertion** — insert by URL or upload directly via `POST /admin/cms-pages/upload-image`
+  - **Supercode (`<>`)** — inline Ace HTML source editor
   - **Fullscreen** — distraction-free editing mode
 </Accordion>
 
-#### Supercode (Ace Editor)
+### Supercode (Ace Editor)
 
-Clicking **\<\>** opens an inline **Ace Editor** overlay with:
+Clicking **`<>`** opens an inline **Ace Editor** overlay with:
 
 | Feature | Detail |
 | --- | --- |
@@ -74,96 +147,48 @@ Clicking **\<\>** opens an inline **Ace Editor** overlay with:
   Use Supercode when you need to paste embed codes, custom HTML structures, or clean up generated markup. Changes sync back to the WYSIWYG view automatically when you close the source editor.
 </Tip>
 
-### Short Code Inclusion In Product Description Fields
+### Shortcodes in Product Descriptions
 
-The **Short and Long Description** field supports dynamic shortcode directives — you can embed shortcodes directly in this field using the standard directive syntax. See the [Shortcode Reference](/api/shortcode-reference) for the full list of available directives.
-
----
-
-## Categories Management
-
-`GET /admin/ecommerce/categories`
-
-<CardGroup cols={2}>
-  <Card title="Recursive Nested Tree" icon="sitemap">
-    Categories are displayed as a full recursive nested tree. Parent–child relationships are preserved at unlimited depth.
-  </Card>
-
-  <Card title="Drag-and-Drop Sort" icon="arrows-up-down-left-right">
-    Reorder categories within any level by dragging rows. Changes save automatically.
-  </Card>
-
-  <Card title="Menu Visibility Controls" icon="eye">
-    Each category has a visibility toggle that controls whether it appears in storefront navigation menus.
-  </Card>
-
-  <Card title="Product Count Badge" icon="badge">
-    The product count badge on each category opens a right-panel list of all products assigned to that category.
-  </Card>
-</CardGroup>
-
-- **Pagination:** 25 categories per page
-- **Product Assignment:** assign a product to one or more categories from the product edit page
-
----
-
-## Brands Management
-
-`GET /admin/ecommerce/brands`
-
-Full brand CRUD is available from the Brands admin panel. Each brand record supports:
-
-| Field | Description |
-| --- | --- |
-| Name | Display name of the brand |
-| Slug | URL-friendly identifier (auto-generated or manual) |
-| Description | Optional brand description |
-| Sort Order | Integer weight controlling display order |
-| Website URL | Link to the brand's external website |
-| Brand Logo | Upload via local storage or Amazon S3 |
-| **Show Image in Menus** | If toggled on, the logo shows in the mega menu on the navigation bar |
-| **Visible in Menus & Shop Filters** | If togged on, the brand shows to the public in menus and filters. If off, brand is only display in admin menus. |
-
-- **Pagination:** 25 brands per page
+Product description fields support dynamic shortcode directives — embed shortcodes directly using the standard directive syntax. See the [Shortcode Reference](/api/shortcode-reference) for available directives.
 
 ---
 
 ## Product Image Management
 
-### Image URL Resolution
+### Image URL Resolution Chain
 
-Every product image path is resolved using the following priority chain:
+`ProductImage.php` resolves every product image path in strict priority order:
 
 <Steps>
-  <Step title="Direct URL Source Flag">
-    If `image_url_source = 1` on the image set → the stored path is returned **immediately as a direct external URL** with no further processing.
+  <Step title="External URL Source (`image_url_source == 1`)">
+    If `image_url_source == 1`, the stored path is returned **immediately as a direct external URL** with no storage or CDN rewriting.
   </Step>
-  <Step title="CDN Domain Prefix">
-    If a `cdn_url` is configured in settings → the path is **prefixed with the CDN domain**.
+  <Step title="Amazon S3 & Optional CDN (`image_s3 == 1` or `2`)">
+    For **Global S3** (`image_s3 == 1`) or **Custom S3** (`image_s3 == 2`), Site Store Pro checks the per-image `cdn_url` first, then the global `config('app.cdn_url')`, and otherwise falls back to the configured S3 disk URL.
   </Step>
-  <Step title="Amazon S3 Disk">
-    If `image_s3 = 1` → the image is resolved via the **S3 disk**, using either global credentials or custom per-product credentials.
-  </Step>
-  <Step title="Local Public Disk">
-    Otherwise → the image is resolved via the standard **local `public` disk**.
+  <Step title="Local Public Disk (`image_s3 == 0`)">
+    Otherwise, the image is served from the standard **local `public` disk**. CDN URL prefixing applies to S3 storage modes only.
   </Step>
 </Steps>
 
-### Direct URL Image Source
+### Storage Modes & Badges
 
-Each image set carries an `image_url_source` flag. When this flag is enabled:
+Each image set displays a storage badge in the admin image list:
 
-- Stored paths are treated as **direct external URLs** (e.g. CDN, third-party image hosts)
-- The **"Enter Image URLs"** toggle in the add-set form switches the input between **file upload** mode and **URL entry** mode
-- Existing image sets using URL mode display an amber **"Direct URL"** badge in the admin image list
+- **External URLs** (amber badge) — `image_url_source = 1`; switch the add-set form via **Enter Image URLs** to paste external URLs (max **2,048 characters** per URL) without storing files locally
+- **Local** — uploaded to the server's local `public` disk
+- **Global S3** — uploaded to the application's default S3 bucket
+- **Custom S3** — uploaded using per-variant S3 credentials
 
-<Note>
-  Direct URL mode saves disk space and bandwidth — no file is downloaded or stored locally. Make sure the external URL is publicly accessible and stable.
-</Note>
+### Local Folder Auto-Creation, Inline Replacement & Auto-Commit
+
+- **Auto-Detect & Create Local Folders:** Missing `storage/app/public/` subdirectories (`images/thumbnails`, `images/mains`, `images/zooms`, `downloads`, etc.) are automatically detected and created on upload.
+- **Pending Set Auto-Commit:** When adding a new image set, selecting a thumbnail and main image and clicking **Save Variant** or **Save All Sections** automatically commits the pending image set.
+- **Immediate Save in Edit Mode:** When editing an existing variant, clicking **Add Image Set** saves the new image set immediately.
+- **Inline Replace Uploaders:** Replace an existing thumbnail, main image, or zoom image in place without deleting the set (file uploads up to **5 MB** per image; URLs up to **2,048 characters**).
+- **Single-Set Search Image Guard:** You cannot disable the **Search** image flag on a single-variant, single-image-set product so storefront listings always have a valid primary image.
 
 ### Recommended Image Orientations
-
-Site Store Pro supports two common product image aspect ratios. Choose the orientation that best matches your storefront layout template:
 
 | Orientation | Aspect Ratio | Best Used For |
 | --- | --- | --- |
@@ -171,21 +196,19 @@ Site Store Pro supports two common product image aspect ratios. Choose the orien
 | **Square** | 1:1 | Apparel, accessories, standard catalog grids |
 
 <Tip>
-  Maintain a consistent orientation across all image sets for a given product to avoid layout shifts in gallery and zoom views.
+  Maintain a consistent orientation across all image sets for a product to prevent layout shifts in gallery and zoom views.
 </Tip>
 
-### Image Alt Text & Zoom Description
+### Image Alt Text, Zoom Caption & Status Badges
 
 | Field | Purpose |
 | --- | --- |
 | `image_alt` | Accessibility alt text for screen readers and SEO |
 | `zoom_label` | Caption displayed in the lightbox/zoom overlay |
 
-### Image Status Badges
+Each image set displays status badges in the variant image list:
 
-In the admin variant image list, each image set displays status badges for:
-
-- **Search** — the image that will show in search results, lists, etc to the public
+- **Search** — the primary image shown in search results, catalog grids, and widgets
 - **Active** — green badge for visible images
 - **Inactive** — grey badge for hidden images
 
@@ -193,32 +216,93 @@ In the admin variant image list, each image set displays status badges for:
 
 ## Cross-Selling Panel
 
-Access the cross-selling panel via the **quick-nav bar** at the top of the product edit page.
+Jump to **Cross-Selling** from the anchor quick-nav bar on the product edit page.
 
 <Steps>
   <Step title="Search for Products">
-    Use the **live search input** (debounced at **400ms**) to find products by **title** or **product ID**. Results appear in a dropdown as you type.
+    Use the **live search input** (debounced at **400 ms**) to find products by **title** or **product ID**. Up to **25 matching results** are shown, automatically excluding the current product and any already-linked cross-sells.
   </Step>
   <Step title="Add Cross-Sell Items">
-    Click a search result to add it to the cross-sell list. A product can have a **maximum of 10 cross-sell items**.
+    Click a result to link it. Each product supports a **maximum of 10 cross-sell items**.
   </Step>
-  <Step title="Configure Display Options">
-    For each cross-sell entry, configure:
+  <Step title="Configure Display Placement">
+    For each linked product, toggle:
 
-    - **Show on Product Page** toggle (`display_on_item_view`) — displays the cross-sell on the product detail page
-    - **Show on Post-Cart Page** toggle (`display_on_post_cart`) — displays the cross-sell on the post-add-to-cart confirmation page
+    - **Show on Product Page** (`display_on_item_view`) — displays on the product detail page
+    - **Show on Post-Cart Page** (`display_on_post_cart`) — displays on the post-add-to-cart recommendations page
   </Step>
   <Step title="Set Sort Order">
-    Enter a **numeric sort order** for each cross-sell item to control the display sequence.
+    Enter a decimal sort order (`step="0.5"`, e.g. `1.0`, `1.5`, `2.0`) to fine-tune display sequence without renumbering existing items.
   </Step>
 </Steps>
 
+<Note>
+  **Automatic Storefront Filtering:** Deleted products, inactive products, and products with `show_in_results = 0` are automatically hidden from storefront cross-sell outputs even if they remain linked in the admin panel.
+</Note>
+
 <Warning>
-  Each product supports a maximum of **10 cross-sell items**. Attempting to add an 11th item will be blocked by the form.
+  Each product supports a maximum of **10 cross-sell items**. Attempting to add an 11th item is blocked by the form.
 </Warning>
+
+---
+
+## Categories Management
+
+`GET /admin/ecommerce/categories` (**Admin-only**, paginated **500 categories per page**)
+
+<CardGroup cols={2}>
+  <Card title="Recursive Nested Tree" icon="sitemap">
+    Manage unlimited parent–child category depth in a unified nested tree view.
+  </Card>
+
+  <Card title="Drag-and-Drop Sort" icon="arrows-up-down-left-right">
+    Reorder categories within any nesting level by dragging rows.
+  </Card>
+
+  <Card title="Cascading Product Count Badge" icon="badge">
+    Displays the count of **distinct products** across the category and all of its descendants. Clicking the badge opens the right-hand **Assigned Products** panel.
+  </Card>
+
+  <Card title="Inline Category Translations" icon="language">
+    Localize category names and descriptions inline per language, including one-click **AI Translate All**.
+  </Card>
+</CardGroup>
+
+### Category Fields & Controls
+
+| Feature | Details |
+| --- | --- |
+| **Menu Visibility Controls** | Toggle whether the category appears in storefront navigation menus |
+| **Category Image & Header Image** | Upload a thumbnail **Category Image** and banner **Category Header Image** (max **4 MB** each) using **Local**, **Default S3**, **Custom S3**, **CDN**, or **Direct URL** |
+| **Marketplace Categories** | Optional **Amazon Category** and **eBay Category** mapping paths for marketplace feeds |
+| **Plugin Display Controls** | `display_label_in_plugins` and `display_image_in_plugins` control how the category renders in menu and category widgets |
+
+---
+
+## Brands Management
+
+`GET /admin/ecommerce/brands` (**Admin-only**, paginated **25 brands per page**)
+
+The Brands panel includes a live search bar, a direct storefront preview link (`/brands/{slug}`), and a clickable **product count badge** that opens the right-hand **Assigned Products** panel.
+
+| Field | Description |
+| --- | --- |
+| **Name** | Display name of the brand |
+| **Slug** | URL-friendly identifier (auto-generated or manual), previewable at `/brands/{slug}` |
+| **Description** | Optional brand description displayed on `/brands/{slug}` |
+| **Sort Order** | Numeric weight controlling display order |
+| **Website URL** | Optional link to the brand's external website |
+| **Brand Logo** | Upload (max **2 MB**) or link via Local, Default S3, Custom S3, CDN, or Direct URL |
+| **Header Image** | Banner image for `/brands/{slug}` (max **4 MB**) via Local, Default S3, Custom S3, CDN, or Direct URL |
+| **Show Image in Menus** | Displays the brand logo in the storefront navigation mega-menu |
+| **Visible in Menus & Shop Filters** | Controls public visibility in navigation menus and shop filters (when off, visible in admin only) |
+
+<Note>
+  **Safe Brand Deletion:** Deleting a brand unassigns it from any linked products without deleting the products themselves.
+</Note>
 
 ---
 
 ## Product-Level Review Toggle
 
-On the product edit page you can enable or disable the reviews system **per product**, independent of the global setting. See [Product Reviews](/admin/product-reviews) for full moderation documentation.
+On the product edit page you can enable or disable reviews **per product**, independent of the global review setting. See [Product Reviews](/admin/product-reviews) for full moderation documentation.

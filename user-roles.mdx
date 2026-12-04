@@ -1,7 +1,7 @@
 ---
 title: "User Roles and Permissions in Site Store Pro"
 sidebarTitle: "User Roles"
-description: "Learn Site Store Pro's five user roles: Customer, Wholesale, Admin, Order Processor, and Ticket Manager, including what each can access and how admins assign roles."
+description: "Learn Site Store Pro's five user roles: Customer, Wholesale, Admin, Order Processor, and Ticket Manager, including permissions, user management, preferred discounts, and guest account conversion."
 ---
 
 ## Overview
@@ -18,40 +18,40 @@ Site Store Pro uses a five-role permission system that controls what each user c
   </Card>
 
   <Card title="Admin" icon="shield">
-    Full access to the entire admin panel — products, orders, CMS, helpdesk, users, settings, plugins, and more.
+    Full access to the entire admin panel — products, orders, CMS, helpdesk, users, settings, plugins, menu builder, and more.
   </Card>
 
   <Card title="Order Processor" icon="box">
-    Backoffice access scoped to viewing and editing orders only.
+    Backoffice access to the admin dashboard, pending orders, orders & receipts, product CRUD, reviews, reports, and image uploads.
   </Card>
 
   <Card title="Ticket Manager" icon="headset">
-    Backoffice access scoped to viewing and replying to helpdesk tickets only.
+    Backoffice access scoped to viewing and replying to helpdesk tickets at `/admin/tickets`.
   </Card>
 </CardGroup>
 
 ---
 
-## Role Reference Table
+## Role reference table
 
 | Role | Role ID | Access Summary |
 | --- | --- | --- |
 | **Customer** | `1` | Storefront, cart, checkout, ticket submission, ticket history, order history, digital downloads |
-| **Wholesale** | `2` | All Customer access \+ wholesale pricing tier on product variants |
-| **Admin** | `3` | Full admin panel — tickets, users, settings, products, CMS, plugins, all configuration |
-| **Order Processor** | `4` | Admin panel access scoped to viewing and editing orders |
-| **Ticket Manager** | `5` | Admin panel access scoped to viewing and replying to helpdesk tickets |
+| **Wholesale** | `2` | All Customer access + wholesale pricing tier on product variants |
+| **Admin** | `3` | Full admin panel — tickets, users, settings, products, orders, reviews, reports, CMS, menu builder, plugins |
+| **Order Processor** | `4` | Admin dashboard, pending orders, full product CRUD, orders & receipts, product reviews, reports, and inline image uploads |
+| **Ticket Manager** | `5` | Admin panel access scoped to viewing, assigning, and replying to helpdesk tickets |
 
 ---
 
-## What Each Role Sees
+## What each role sees
 
-### Customer & Wholesale — The Storefront
+### Customer & Wholesale — the storefront
 
-Customers (role `1`) and Wholesale users (role `2`) interact entirely through the public-facing storefront. After logging in, they see:
+Customers (role `1`) and Wholesale users (role `2`) interact through the public-facing storefront. After logging in, they see:
 
 - **Public header** with your store logo
-- Navigation tabs: **Tickets**, **Orders**, **Downloads**
+- Navigation tabs: **Tickets**, **Orders**, **Downloads** *(subject to visibility settings)*
 - Profile controls (account settings, logout)
 
 Their primary workspace is the **Customer Dashboard** at `/dashboard`, which is a tab-switched interface containing:
@@ -61,56 +61,73 @@ Their primary workspace is the **Customer Dashboard** at `/dashboard`, which is 
 </Accordion>
 
 <Accordion title="Order History Tab">
-  Lists all past orders associated with the customer's account, with order status, line items, and tracking information where applicable.
+  Lists all past orders associated with the customer's account, with order status, line items, printable receipts, and tracking information where applicable.
 </Accordion>
 
 <Accordion title="Downloads Tab">
   Lists all digital products the customer is entitled to download, based on completed orders. Each downloadable file is accessible directly from this tab.
 </Accordion>
 
-#### Wholesale Pricing
+#### Account dashboard tab visibility
 
-Users with role `2` (Wholesale) automatically receive wholesale-specific prices on any product variant that has been configured with a wholesale price tier. No coupon codes or manual steps are required — pricing adjusts automatically at checkout based on the account's role.
+Administrators can hide unused customer dashboard tabs in **Admin → Settings → Shop Settings** (`/admin/settings`):
+
+- **`disable_account_downloads_tab`**: Hides the **Downloads** tab when your store does not sell digital files.
+- **`disable_account_tickets_tab`**: Hides the **Tickets** tab when your store does not use the built-in support helpdesk.
+
+#### Guest account conversion flow
+
+When a shopper checks out as a guest, Site Store Pro creates an unverified customer account linked to their order email so they can later claim full account access:
+
+1. The guest user verifies their email address via **`/verify-email`**.
+2. Once verified, they are directed to **`/account/set-password`** to choose a password and convert the guest record into a standard Customer account with full access to `/dashboard` order history, downloads, and support tickets.
+
+#### Wholesale pricing
+
+Users with role `2` (Wholesale) automatically receive wholesale-specific prices on any product variant configured with a wholesale price tier. No coupon codes or manual steps are required — pricing adjusts automatically at checkout based on the account's role.
 
 <Note>
-  Wholesale prices are set per variant in **Admin → Products → \[Product\] → Variants**. A variant with no wholesale price configured will fall back to the standard retail price, even for Wholesale-role customers.
+  Wholesale prices are set per variant in **Admin → Products → \[Product\] → Variants**. A variant with no wholesale price configured falls back to the standard retail price, even for Wholesale-role customers.
 </Note>
 
 ---
 
-### Admin, Order Processor & Ticket Manager — The Backoffice
+### Admin, Order Processor & Ticket Manager — the backoffice
 
-Users with roles `3`, `4`, or `5` access Site Store Pro through the **backoffice administration sidebar**. The sidebar and available menu items vary based on their specific role permissions.
+Users with roles `3`, `4`, or `5` access Site Store Pro through the **backoffice administration sidebar**. Available navigation items and routes vary by role:
 
 <Tabs>
   <Tab title="Admin (Role 3)">
     Admins have unrestricted access to every section of the admin panel, including:
 
-    - **Dashboard** — store performance overview
-    - **Products** — full product, variant, inventory, and attribute management
-    - **Orders** — view, edit, fulfil, and manage all orders
-    - **Customers / Users** — create, edit, and manage all user accounts and roles
+    - **Dashboard** — store performance overview (`/admin/dashboard`)
+    - **Products & Reviews** — full product, variant, inventory, attribute, and review management
+    - **Orders & Reports** — view, edit, fulfill, print receipts, and analyze sales reports
+    - **Customers / Users** — create, view, edit, assign preferred discounts, and manage all user accounts and roles
     - **Helpdesk / Tickets** — view, reply to, assign, and close all support tickets
-    - **CMS** — manage pages, layouts, and content blocks
+    - **CMS & Languages** — manage pages, layouts, slideshows, downloads, testimonials, and multilingual translations
     - **Settings** — global store configuration, shipping zones, payment providers, email templates
-    - **Plugins** — install and configure store plugins
+    - **Plugins** — configure and activate store plugins
     - **Menu Builder** — create and edit storefront navigation menus
 
     <Note>
-      Access to the **Menu Builder** is restricted to **role `3` (Admin) only**. All other roles, including Order Processor and Ticket Manager, will receive a `403 Forbidden` response if they attempt to access it.
+      Access to the **Menu Builder**, **CMS**, **Settings**, **Users**, and **Plugins** is restricted to **role `3` (Admin) only**. All other roles receive a `403 Forbidden` response if they attempt to access those routes.
     </Note>
   </Tab>
   <Tab title="Order Processor (Role 4)">
-    Order Processors have access only to the **Orders** section of the admin panel. They can:
+    Order Processors manage day-to-day catalog and fulfillment operations. They have access to:
 
-    - View all orders and their current status
-    - Edit order details (shipping address, line items, status updates)
-    - Mark orders as fulfilled, shipped, or cancelled
+    - **Admin Dashboard** (`/admin/dashboard`) and **Pending Orders** (`/admin/pending-orders`)
+    - **Products CRUD** (`/admin/ecommerce/products*`) — create, edit, and manage products, variants, and inventory
+    - **Orders & Receipts** (`/admin/ecommerce/orders*`, including `/receipt`) — view, edit, update status, fulfill, and print order receipts
+    - **Product Reviews** (`/admin/ecommerce/reviews`) — moderate customer reviews
+    - **Reports** (`/admin/reports`) — view store sales and order reporting
+    - **Inline Image Uploads** (`POST /admin/cms-pages/upload-image`) — upload images in rich-text product descriptions
 
-    Order Processors cannot access products, CMS, settings, user management, tickets, or any other admin area.
+    Order Processors cannot access CMS pages/menus, global settings, user management, helpdesk tickets, or plugin configuration.
   </Tab>
   <Tab title="Ticket Manager (Role 5)">
-    Ticket Managers have access only to the **Helpdesk / Tickets** section of the admin panel. They can:
+    Ticket Managers have access strictly to the **Helpdesk / Tickets** section of the admin panel (`/admin/tickets`). They can:
 
     - View all support tickets
     - Read full ticket conversation threads
@@ -118,78 +135,90 @@ Users with roles `3`, `4`, or `5` access Site Store Pro through the **backoffice
     - Update ticket status (open, pending, closed)
     - Assign tickets to other agents
 
-    Ticket Managers cannot access orders, products, CMS, settings, user management, or any other admin area.
+    Ticket Managers cannot access orders, products, reports, CMS, settings, user management, or plugins.
   </Tab>
 </Tabs>
 
-#### Admin Dashboard Redirect
+#### Admin dashboard redirect
 
 <Note>
-  When an Admin (role `3`), Order Processor (role `4`), or Ticket Manager (role `5`) visits `/dashboard`, they are **automatically redirected** to `/admin/dashboard`. The `/dashboard` customer workspace is intended only for Customer and Wholesale accounts.
+  When backoffice staff visit `/dashboard`, they are **automatically redirected** based on their role:
+
+  - **Admin (role `3`)** and **Order Processor (role `4`)** redirect to **`/admin/dashboard`**.
+  - **Ticket Manager (role `5`)** redirects directly to **`/admin/tickets`**.
+
+  The `/dashboard` customer workspace is reserved for Customer (`1`) and Wholesale (`2`) accounts.
 </Note>
 
 ---
 
-## Managing User Roles
+## Managing users and roles
 
-Roles are assigned and changed by an Admin through the user management interface.
+Administrators manage accounts from **Admin → Users** (`/admin/users`).
+
+### User directory features (`AdminUsers`)
+
+- **Live search**: Filter users by name or email address.
+- **Role filter & role count cards**: View live account counts per role (Customer, Wholesale, Admin, Order Processor, Ticket Manager) and filter the paginated table by role.
+- **Activity counts**: Displays each user's total ticket count and order count.
+- **Create User** (`/admin/users/create`): Manually create new customer, wholesale, or staff accounts directly from the admin panel.
+- **User Detail View** (`/admin/users/{user}`): Inspect a user's full profile along with their associated **support tickets** and **order history** in one place.
+
+### Editing a user, role, and preferred discount (`AdminEditUser`)
 
 <Steps>
-  <Step title="Open the Admin Panel">
-    Log in as an Admin and navigate to the admin panel at `/admin`.
+  <Step title="Open the User Editor">
+    From **Admin → Users**, click **Edit** next to the target account, or navigate directly to `/admin/users/{user}/edit`.
   </Step>
-  <Step title="Go to Users">
-    In the sidebar, click **Users**. This lists all registered accounts in your store.
+  <Step title="Update Profile & Preferred Discount">
+    Update account profile fields and optionally assign a **Preferred Discount** (`preferred_discount_id`). The dropdown lists all active **type-2 (Preferred / Customer-specific) discounts** so VIP or wholesale buyers automatically receive their assigned discount at checkout.
   </Step>
-  <Step title="Edit the User">
-    Find the user you want to update and click **Edit**, or navigate directly to:
-
-    ```text
-    /admin/users/{user}/edit
-    ```
-
-    This opens the **Role & Profile Editor** for that account.
-  </Step>
-  <Step title="Change the Role">
-    In the Role & Profile Editor, select the desired role from the **Role** dropdown and save your changes. The new role takes effect immediately on the user's next page load or login.
+  <Step title="Change Role">
+    Select the desired role from the **Role** dropdown and save. The new role takes effect immediately on the user's next request.
   </Step>
 </Steps>
 
+<Info>
+  **Built-in self-protection safeguards:** An administrator cannot change their own role or delete their own account from `/admin/users/{user}/edit` — attempting either action is blocked to prevent accidental admin lockout.
+</Info>
+
 ---
 
-## Upgrading from a Standalone Helpdesk Installation
+## Upgrading from a standalone helpdesk installation
 
-If you are upgrading from a version of the application that was deployed as a **standalone helpdesk** (before the e-commerce module was added), be aware of the following breaking change in the role ID numbering:
+If you are upgrading from a version of the application that was deployed as a **standalone helpdesk** (before the e-commerce module was added), be aware of the following role ID change:
 
 <Warning>
   In the standalone helpdesk app, **role `2` was the Agent role**. In Site Store Pro, **role `2` is now reserved for Wholesale customers**. The Agent role has been renumbered to **role `5` (Ticket Manager)**.
 
-  Any existing user accounts that previously held role `2` (Agent) are **automatically converted** to role `5` (Ticket Manager) during the upgrade migration. No manual reassignment is needed, but you should verify your team member accounts after upgrading to confirm their roles are correct.
+  Any existing user accounts that previously held role `2` (Agent) are **automatically converted** to role `5` (Ticket Manager) during the upgrade migration. Verify your team member accounts after upgrading to confirm their roles are correct.
 </Warning>
 
 | Old Role (Standalone Helpdesk) | Old ID | New Role (Site Store Pro) | New ID |
 | --- | --- | --- | --- |
 | Agent | `2` | Ticket Manager | `5` |
-| _(new)_ Wholesale Customer | — | Wholesale | `2` |
+| *(new)* Wholesale Customer | — | Wholesale | `2` |
 
 ---
 
-## Permissions Quick Reference
+## Permissions quick reference
 
 | Feature / Area | Customer (1) | Wholesale (2) | Admin (3) | Order Processor (4) | Ticket Manager (5) |
 | --- | :-: | :-: | :-: | :-: | :-: |
 | Storefront browsing | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Cart & checkout | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Wholesale pricing | ❌ | ✅ | ❌ | ❌ | ❌ |
-| Customer dashboard (`/dashboard`) | ✅ | ✅ | ↪ redirect | ↪ redirect | ↪ redirect |
-| Submit & view tickets | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Customer dashboard (`/dashboard`) | ✅ | ✅ | ↪ `/admin/dashboard` | ↪ `/admin/dashboard` | ↪ `/admin/tickets` |
+| Submit & view own tickets | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Order history | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Digital downloads | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Admin panel | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Manage products | ❌ | ❌ | ✅ | ❌ | ❌ |
-| Manage orders | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Manage tickets | ❌ | ❌ | ✅ | ❌ | ✅ |
-| CMS & settings | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Admin dashboard (`/admin/dashboard`) | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Manage products (`/admin/ecommerce/products*`) | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Manage orders & receipts (`/admin/ecommerce/orders*`) | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Moderate product reviews (`/admin/ecommerce/reviews`) | ❌ | ❌ | ✅ | ✅ | ❌ |
+| View sales reports (`/admin/reports`) | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Manage tickets (`/admin/tickets`) | ❌ | ❌ | ✅ | ❌ | ✅ |
+| CMS, languages & settings | ❌ | ❌ | ✅ | ❌ | ❌ |
 | Menu Builder | ❌ | ❌ | ✅ | ❌ | ❌ |
-| User management | ❌ | ❌ | ✅ | ❌ | ❌ |
+| User management (`/admin/users*`) | ❌ | ❌ | ✅ | ❌ | ❌ |
 | Plugins | ❌ | ❌ | ✅ | ❌ | ❌ |
