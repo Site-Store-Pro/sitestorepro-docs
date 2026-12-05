@@ -80,6 +80,16 @@ Inside the modal, shoppers get a full in-place purchase experience without leavi
 
 ---
 
+## View Details Button (`view_details_active`)
+
+Products with **Enable "View Details" Button** checked in **Admin → Products → Edit → Advanced Settings** render an additional **View Details** button (`.btn-view-details`) on the bottom of catalog cards in both **Grid** and **List** views (as well as Featured Items and Cross-Sell plugin cards), linking directly to `/items/{seo_slug}` with GA4 `select_item` event tracking.
+
+- **Default label:** Managed sitewide in **Admin → Site Labels** under `catalog.view_details` (defaults to **`View Details`**) with full multi-language translation support.
+- **Per-product override:** Optionally enter a custom label in `view_details_label` (and localize it per language in the product **Translations** tab).
+- **Batch activation:** Run `php artisan products:enable-view-details` to automatically enable the button on every product that does not have multiple options/attributes assigned.
+
+---
+
 ## Hierarchical Categories, Brands & Exclusive Header Banners
 
 ### Category & Brand Landing Pages
@@ -133,6 +143,10 @@ All catalog controls synchronize to shareable URL query parameters:
 ```text Example Filtered Catalog URL
 GET /shop?search=jacket&sort=price_asc&perPage=24&selectedBrands[]=2&selectedCategories[]=5&minPriceFilter=50&maxPriceFilter=300&selectedAttributes[Color][]=Black
 ```
+
+### Active Filter Pills & Clear Filters Styling
+
+When one or more filters are applied, `/shop` renders an active filters bar (`.shop-active-filters-bar`) containing removable filter pills (`.shop-active-filter-pill`, `.shop-active-filter-pill-remove`) and a **Clear Filters** link (`.shop-clear-filters-link`). Customize all pill colors, hover states, the **Clear Filters** link color, and custom CSS overrides directly from **Admin → Settings → Appearance** (`shop_active_filter_*`, `shop_clear_filters_*`, and `shop_active_filter_custom_css`).
 
 ---
 

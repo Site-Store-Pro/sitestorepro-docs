@@ -36,7 +36,7 @@ Navigate to **Admin → CMS → Languages** (`/admin/languages`) to add, reorder
 
 Rather than storing translations in JSON columns on content tables, Site Store Pro stores translated attributes in **dedicated relational `*_translations` child tables** across **24+ model types** (for example, `product_translations`, `product_variant_translations`, `category_translations`, `cms_page_translations`, `cms_slide_translations`, `testimonial_translations`, `kb_article_translations`, and more).
 
-Each translation row tracks its `language_id`, translated columns, `translation_status` (such as `ai_translated` or `reviewed`), and `translated_at` timestamp, while cleanly falling back to the base record in the default language whenever a field has not yet been translated.
+Each translation row tracks its `language_id`, translated columns, `translation_status` (such as `ai_translated` or `reviewed`), and `translated_at` timestamp, while cleanly falling back to the base record in the default language whenever a field has not yet been translated. For products, `product_translations` also supports localized per-item card button labels (`quick_shop_label` and `view_details_label`), falling back to translated dynamic site labels (`catalog.quick_shop`, `catalog.view_details`) when left blank.
 
 ---
 

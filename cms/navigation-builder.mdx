@@ -6,6 +6,15 @@ description: "Build database-driven menus in Site Store Pro with 15 item types, 
 
 The Navigation Builder lets you create unlimited database-driven menus with drag-and-drop ordering, TinyMCE mega menus, per-item visibility and device rules, five preset color schemes, multi-language translations, and a plugin contract for custom navigation items — all without editing Blade templates.
 
+## How the dynamic top navigation menu works
+
+When you mark a menu as **Primary** and **Active** in `/admin/nav-builder`, Site Store Pro automatically renders it in the storefront header via the `<x-nav-dynamic />` Blade component (`resources/views/components/nav-dynamic.blade.php`):
+
+- **Primary menu resolution (`NavMenu::getPrimary()`):** Renders the active primary menu first, falling back to the first active menu if none is marked primary, or to a minimal default **Home** link if no dynamic menus exist.
+- **Standalone vs. Embedded placement:** Depending on your **Header & Footer Builder** layout, the dynamic top navigation renders either in its own standalone bar (`<header id="top-nav-{slug}">`) or embedded directly inside the main header row (`.header_container .top_nav_container`). Scheme CSS variables (`--nav-*`) automatically scope to **both** selectors so color schemes and custom CSS behave consistently in either layout.
+- **Built-in dynamic catalog widgets:** Adding a **`categories`** item embeds the live **Store Categories Dynamic Menu** (`<livewire:category-menu-widget />`, 2-level nested categories with active products), and adding a **`brands`** item embeds the **Dynamic Brands Mega Menu** (`<livewire:public-brands-menu />`, 2-column grid with brand logos).
+- **Automatic cache invalidation:** Saving the **Appearance** tab in `/admin/nav-builder/{menu}/edit` automatically clears the static header cache (`HeaderFooterCacheService::clearCache()`) so styling updates appear immediately.
+
 ## Admin routes
 
 | Action | Path |
@@ -97,7 +106,7 @@ Configure menu-level appearance in the menu editor:
 | **Sticky Nav** & `sticky_body_offset` | Pins the navigation bar while scrolling and applies the configured vertical body offset |
 | **Show Logo** | Toggles rendering of the site logo inside the navigation bar |
 | **Menu Alignment** | Aligns top-level items as `left`, `center`, `right`, or `even` |
-| **Default Top Nav CSS reference** | Built-in reference panel showing default top-nav selectors when writing custom CSS overrides |
+| **Default Top Nav CSS reference** | Built-in read-only reference panel (with **Copy Reference** button) documenting `--nav-*` variables, `.dyn-nav-link`, `.nav-dropdown`, `.nav-mega-menu`, Store Categories (`.nav-categories-*`), and Brands Mega Menu (`.nav-brands-*`) selectors |
 
 ### Preset color schemes (`config/nav_schemes.php`)
 
@@ -110,9 +119,9 @@ Configure menu-level appearance in the menu editor:
 | `transparent` | Transparent header with light text and dark translucent dropdowns |
 | `custom` | Applies **no** preset variables — relies exclusively on the menu's **Custom CSS** textarea |
 
-### CSS custom properties (`#top-nav-{slug}`)
+### CSS custom properties (`#top-nav-{slug}` & `.header_container .top_nav_container`)
 
-All 15 scheme variables from `config/nav_schemes.php` are scoped to `#top-nav-{slug}` so multiple menus on the same page never conflict:
+All 15 scheme variables from `config/nav_schemes.php` are scoped to `#top-nav-{slug}, .header_container .top_nav_container` so color schemes work identically whether the menu renders standalone or embedded in the main header row:
 
 | CSS variable | Purpose |
 | --- | --- |
@@ -122,15 +131,97 @@ All 15 scheme variables from `config/nav_schemes.php` are scoped to `#top-nav-{s
 | `--nav-text` | Top-level link text color |
 | `--nav-text-hover` | Top-level link hover color |
 | `--nav-logo-filter` | CSS `filter` applied to the logo (for example, inverting dark logos on dark bars) |
-| `--nav-dropdown-bg` | Dropdown panel background color |
-| `--nav-dropdown-border` | Dropdown panel border color |
-| `--nav-dropdown-shadow` | Dropdown panel box shadow |
-| `--nav-dropdown-text` | Dropdown item text color |
-| `--nav-dropdown-hover-bg` | Dropdown item hover background color |
+| `--nav-dropdown-bg` | Standard dropdown, Store Categories dropdown, and Brands mega-menu background color |
+| `--nav-dropdown-border` | Dropdown and mega-menu panel border color |
+| `--nav-dropdown-shadow` | Dropdown and mega-menu panel box shadow |
+| `--nav-dropdown-text` | Dropdown, category, and brand item text color |
+| `--nav-dropdown-hover-bg` | Dropdown, category, and brand item hover background color |
 | `--nav-mobile-bg` | Mobile slide-out drawer background color |
 | `--nav-mobile-text` | Mobile slide-out drawer text color |
 | `--nav-badge-bg` | Cart count badge background color |
 | `--nav-badge-text` | Cart count badge text color |
+
+---
+
+## Customizing dynamic top navigation, categories & brands mega menu CSS
+
+To customize the look and feel of your active dynamic top navigation menu (including the **Store Categories** dropdown and **Dynamic Brands** mega menu), open **Admin → CMS → Navigation Builder → Edit** (`/admin/nav-builder/{menu}/edit`) and switch to the **Appearance** tab.
+
+<Tip>
+  Use **Navigation Builder → Appearance** for all top navigation menu, dropdown, Categories, and Brands mega-menu styling. Use **Header & Footer Builder** (`/admin/cms-header-footer`) for outer header shell styling (header background, height, padding, top sharing bar, and footer). See [Customizing Header vs. Dynamic Top Navigation Formatting](/cms/header-footer-builder#customizing-header-vs-dynamic-top-navigation-formatting).
+</Tip>
+
+### How Custom CSS precedence works
+
+Rules entered in the menu's **Custom CSS** textarea are emitted **last** inside `<style id="top-nav-{slug}-styles">` — after both the base dynamic nav rules and the built-in `html.dark` dark-mode rules — so your overrides take precedence cleanly.
+
+### Semantic CSS selector reference
+
+| Component | Selectors |
+| --- | --- |
+| **Top Nav Bar & Links** | `#top-nav-{slug}`, `.top_nav_container`, `.dyn-nav-link`, `.nav-cart-badge` |
+| **Standard Dropdowns & HTML Mega Menus** | `.nav-dropdown`, `.nav-mega-menu`, `.nav-dropdown li a`, `.nav-dropdown li button` |
+| **Store Categories Dynamic Menu** (`item_type: categories`) | `.nav-categories-menu`, `.nav-categories-trigger`, `.nav-categories-dropdown`, `.nav-categories-list`, `.nav-categories-item`, `.nav-categories-item-label`, `.nav-categories-sublist`, `.nav-categories-subitem`, `.nav-categories-subitem-label`, `.nav-categories-mobile-trigger`, `.nav-categories-mobile-panel` |
+| **Dynamic Brands Mega Menu** (`item_type: brands`) | `.nav-brands-menu`, `.nav-brands-trigger`, `.nav-brands-mega-menu`, `.nav-brands-grid`, `.nav-brands-item`, `.nav-brands-logo-wrap`, `.nav-brands-logo`, `.nav-brands-item-label`, `.nav-brands-mobile-trigger`, `.nav-brands-mobile-panel` |
+
+### Example: custom skin for top nav, categories dropdown, and brands mega menu
+
+Choose the **`custom`** color scheme (or start from any preset scheme) and paste overrides into **Appearance → Custom CSS**:
+
+```css
+/* 1. Override theme variables for both standalone and embedded header nav */
+#top-nav-main-menu,
+.header_container .top_nav_container {
+    --nav-bg: #0f172a;
+    --nav-text: #f8fafc;
+    --nav-text-hover: #38bdf8;
+    --nav-dropdown-bg: #ffffff;
+    --nav-dropdown-border: #e2e8f0;
+    --nav-dropdown-text: #1e293b;
+    --nav-dropdown-hover-bg: #f1f5f9;
+}
+
+/* 2. Adjust top-level link typography */
+.top_nav_container .dyn-nav-link,
+.top_nav_container button.dyn-nav-link {
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em;
+}
+
+/* 3. Customize the Store Categories dropdown panel & subcategories */
+.nav-categories-dropdown {
+    width: 18rem;
+    border-radius: 0.75rem;
+}
+.nav-categories-item-label {
+    font-size: 0.875rem;
+}
+.nav-categories-subitem-label {
+    font-size: 0.8rem;
+}
+
+/* 4. Customize the Dynamic Brands mega menu (e.g. 3 columns & larger logos) */
+.nav-brands-mega-menu {
+    width: 40rem;
+    border-radius: 1rem;
+    padding: 1.25rem;
+}
+.nav-brands-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.nav-brands-logo-wrap {
+    width: 3rem;
+    height: 3rem;
+}
+
+/* 5. Optional Dark Mode overrides */
+html.dark .nav-categories-dropdown,
+html.dark .nav-brands-mega-menu {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+```
 
 ---
 

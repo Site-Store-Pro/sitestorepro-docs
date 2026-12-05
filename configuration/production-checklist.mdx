@@ -172,12 +172,33 @@ Use this checklist to ensure your Site Store Pro installation is fully configure
 
 ---
 
+## XML sitemap generation (`sitemap:generate`)
+
+Generate a standards-compliant XML sitemap at `public/sitemap.xml` for search engines using the built-in Artisan command:
+
+```bash
+# Generate public/sitemap.xml using APP_URL
+php artisan sitemap:generate
+
+# Override the base URL, output directory, or per-file URL limit
+php artisan sitemap:generate --url=https://yourdomain.com --chunk=50000 --path=/var/www/app/public
+```
+
+- **Included URLs:** Core routes (`/`, `/shop` unless disabled, `/kb` when active articles exist), active visible products (`/items/{seo_slug}`), visible categories (`/section/{slug}`), visible brands (`/brands/{slug}`), active non-gated/non-expired public CMS pages (`/{slug}`), and active Knowledge Base articles (`/kb/{seo_link}`).
+- **Automatic `<sitemapindex>` splitting:** Catalogs exceeding 50,000 URLs (or your custom `--chunk` value) automatically split into `sitemap-1.xml`, `sitemap-2.xml`, etc., with `sitemap.xml` written as a `<sitemapindex>` and stale chunk files cleaned up automatically.
+- **Recommended schedule:** Add a daily cron entry (for example `0 3 * * * cd /path/to/your/app && php artisan sitemap:generate >> /dev/null 2>&1`) to keep search engines up to date.
+
+---
+
 ## Artisan commands reference
 
 | Command | Description |
 | --- | --- |
 | `php artisan migrate:fresh --seed` | Full fresh install with all base seeders (development/initial install only) |
 | `php artisan db:seed --class=DemoStoreSeeder` | Load demo store content (development/staging only) |
+| `php artisan sitemap:generate` | Generate `public/sitemap.xml` (supports `--url=`, `--chunk=`, `--path=`; auto-splits into `<sitemapindex>` above 50,000 URLs) |
+| `php artisan products:enable-view-details` | Batch-enable the **View Details** card button on products without multiple options/attributes (`--dry-run`, `--active-only`, `--disable-with-options`; Windows wrapper: `scripts\enable-view-details-button.bat`) |
+| `php artisan products:enable-quick-shop` | Batch-enable the **Quick Shop** modal button on all products regardless of options/variants (`--dry-run`, `--active-only`; Windows wrapper: `scripts\enable-quick-shop-button.bat`) |
 | `php artisan search:rebuild-index` | Rebuild search index for all CMS pages and products |
 | `php artisan search:rebuild-index --force` | Force full rebuild even if indexes are locked |
 | `php artisan cms:rebuild-header-footer-cache` | Rebuild cached header and footer CSS/HTML (append `--clear` to flush only) |

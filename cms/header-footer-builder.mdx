@@ -142,13 +142,59 @@ The CSS Theme Manager compiles your storefront theme variables and custom rules 
 
 | Group | Included settings |
 | --- | --- |
-| **Brand & Accent Colors** | Primary, secondary, and tertiary accent colors |
-| **Header Layout & Colors** | Header background color, header height and padding, background image (upload/CDN, repeat, size, position), top nav container background, desktop menu font color |
-| **Navigation & Mobile Menu** | Link hover colors, dropdown background/text/hover colors, mobile menu background/text/accent colors |
+| **Brand & Accent Colors** | Primary, secondary, and tertiary accent colors (`--primary-accent-color`, `--secondary-accent-color`, `--tertiary-accent-color`) |
+| **Header Layout & Colors** | Header background color (`--header-background-color`), header min-height and top/bottom padding, background image (upload/CDN, repeat, size, position), and top nav container background (`--top-nav-container-background`) |
+| **Top Bar & Social Link Colors** | Top sharing bar links and header social icon link color / hover color (`--top-nav-menu-desktop-font-color`, `--top-nav-menu-desktop-tab-hover-label-color`) |
 | **Footer Layout & Typography** | Footer background color and image, section header color, link and hover colors, general text color, configurable footer font sizes |
 | **Storefront UI Components** | Back-to-top button styling, shop view toggle colors, pagination styling, and active filter pill colors |
-| **Layout & Radii** | Site `max-width` and global button/card/input border radii |
-| **Separate Custom CSS** | Dedicated `header_custom_css` and `footer_custom_css` textareas plus **Reset to Defaults** to restore stock theme values |
+| **Layout & Radii** | Site `max-width` (`--site-max-width`) and global button/card/input border radii |
+| **Separate Custom CSS** | Dedicated `header_custom_css` and `footer_custom_css` textareas, paired with cleaned-up Read-Only Reference CSS panels and **Reset to Defaults** |
+
+---
+
+## Customizing header vs. dynamic top navigation formatting
+
+Site Store Pro separates **outer header layout styling** from **dynamic top navigation menu skinning** so each system stays clean and predictable:
+
+| What you want to customize | Where to configure it |
+| --- | --- |
+| Outer header background, background image, min-height, top/bottom padding, `max-width`, top sharing bar, social icon link colors, and footer layout | **Admin → CMS → Header & Footer Builder** (`/admin/cms-header-footer`) → **CSS & Theme** tab (`header_custom_css` / `footer_custom_css`) |
+| Dynamic top navigation bar color scheme, top-level menu link colors/fonts, standard dropdowns, **Store Categories** dropdown, **Dynamic Brands** mega menu, and mobile drawer colors | **Admin → CMS → Navigation Builder** (`/admin/nav-builder/{menu}/edit`, e.g., `/admin/nav-builder/1/edit`) → **Appearance** tab (`Color Scheme` & `Custom CSS`) |
+
+<Note>
+  **Why top navigation menu styling lives in Navigation Builder:** The dynamic top navigation component (`<x-nav-dynamic />`) injects its own scoped stylesheet (`<style id="top-nav-{slug}-styles">`) using `--nav-*` CSS custom properties rather than legacy `--top-nav-menu-*` variables. Always edit dynamic menu colors, dropdowns, Categories, and Brands mega-menu styles inside **Navigation Builder → Appearance** (see [Navigation Builder: Customizing Dynamic Top Navigation CSS](/cms/navigation-builder#customizing-dynamic-top-navigation-categories--brands-mega-menu-css)).
+</Note>
+
+### Recommended workflow for header customization
+
+<Steps>
+  <Step title="Set structural dimensions and backgrounds in Header & Footer Builder">
+    Open `/admin/cms-header-footer` → **CSS & Theme** and set your header background color/image, `--site-max-width`, `--header-min-height`, `--header-padding-top`, and `--header-padding-bottom`.
+  </Step>
+  <Step title="Add structural header overrides in Custom Header CSS">
+    Use the **Custom Header CSS Overrides** textarea (`header_custom_css`) to target outer header containers such as `.header_container`, `.site_header_container`, `.site_header_contents`, `.top_sharing_container`, and `.header_logo`.
+
+    ```css
+    /* Example: subtle shadow and bottom divider on the outer header */
+    .site_header_container {
+        border-bottom: 1px solid #e2e8f0;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    /* Example: dark-mode outer header background */
+    html.dark .site_header_container {
+        background-color: #0f172a !important;
+        border-bottom-color: #1e293b;
+    }
+    ```
+  </Step>
+  <Step title="Skin the dynamic top navigation bar in Navigation Builder">
+    Click the **Edit Top Navigation Styling →** link (or open `/admin/nav-builder/1/edit` → **Appearance**) to select a Color Scheme or enter custom `--nav-*`, `.dyn-nav-link`, `.nav-categories-*`, and `.nav-brands-*` rules.
+  </Step>
+  <Step title="Rebuild static cache if enabled">
+    If **Static Header & Footer Caching** is active, click **Build Static Cache** (or run `php artisan cms:rebuild-header-footer-cache`) after editing Header/Footer CSS. *(Saving Appearance in Navigation Builder automatically clears the static cache.)*
+  </Step>
+</Steps>
 
 ---
 

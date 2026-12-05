@@ -67,7 +67,7 @@ Access from **Admin → Plugin Manager → Slideshow → Settings**:
 
 **Shortcode:** `[plugin:featured-items]`
 
-Displays products that have the **Featured Item** flag enabled. Supports grid, list, and Swiper slider display modes.
+Displays products that have the **Featured Item** flag enabled. Supports grid, list, and Swiper slider display modes. Product cards automatically render **Quick Shop** (`quick_shop_active`) and **View Details** (`view_details_active`) buttons when enabled per product in **Admin → Products → Edit → Advanced Settings**.
 
 ### Marking Products as Featured
 
@@ -103,7 +103,7 @@ Mark products as featured in **Admin → Products → Edit → Advanced Settings
 
 **Shortcode:** `[plugin:cross-sell-list product_id=X]`
 
-Displays the cross-selling products linked to a specific product. Supports grid, list, and Swiper slider display modes.
+Displays the cross-selling products linked to a specific product. Supports grid, list, and Swiper slider display modes. Product cards automatically render **Quick Shop** (`quick_shop_active`) and **View Details** (`view_details_active`) buttons when enabled per product in **Admin → Products → Edit → Advanced Settings**.
 
 ### Setting Up Cross-Sells
 
@@ -193,6 +193,18 @@ Displays **top-level categories only** with image, name, and link to each catego
 [plugin:categories-2026 display=grid cols=3 max=9 header="Shop by Category"]
 [plugin:categories-2026 display=slider]
 [plugin:categories-2026 display=list max=6]
+```
+
+### Customizing Category Image Shape & Size
+
+In **Grid** and **Slider** modes, category images expand to fill their card container by default via `.categories-plugin-image-wrap` and `.categories-plugin-image-wrap .category-logo-img` (with a default circular `border-radius: 9999px`). Override the shape or dimensions cleanly in **Admin → Plugin Manager → Top-Level Categories → Settings → Custom CSS**:
+
+```css
+/* Switch from circular to rounded-rectangle thumbnails */
+.categories-plugin-image-wrap {
+    border-radius: 8px; /* or 0 for square corners */
+    max-width: 180px;   /* optional fixed/max sizing */
+}
 ```
 
 ---

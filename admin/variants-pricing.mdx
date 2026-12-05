@@ -340,8 +340,13 @@ Select from **6 Product Page Layout Templates** and optionally attach a product 
 | **Hide Price Display** | Hides pricing on the storefront (useful for quote-only or informational listings) |
 | **Direct Order Matrix** (`enable_multi_variant_add`) | Replaces single-variant selection with a multi-variant quick-order matrix in either **`list`** or **`grid`** layout so shoppers can add multiple variants and quantities in one click |
 | **Quick Shop Modal Button** (`quick_shop_active`, `quick_shop_label`) | Adds a Quick Shop trigger button on catalog cards with a customizable label |
+| **View Details Button** (`view_details_active`, `view_details_label`) | Adds a **View Details** button linking to `/items/{seo_slug}` on `/shop/` cards, Featured Items plugins, and Cross-Sell plugins. Leave `view_details_label` blank to use the dynamic site label `catalog.view_details` (`View Details`), or enter an optional per-item override (translatable in the product **Translations** tab). |
 | **Cart & Order Item Title Display Overrides** | Per-product **Inherit / Show / Hide** overrides controlling whether **SKU**, **Part No**, and **Variant Name** appear in cart and order line-item titles |
 | **Show Live Item Total** (`show_item_total`) | Displays a live calculated total (`unit price × qty + surcharges`) in the buy box |
 | **Donation or Bill Pay Item** (`is_donation_or_bill_pay`) | Lets buyers enter a custom amount (bounded by optional min/max) or pick from comma-separated preset amounts; locks quantity to `1` |
 | **Search Index Keywords & Lock Control** | Curated search keywords (`product_search_index`) with a lock toggle (`product_search_index_locked`) |
 | **Out-of-Stock Message** (`inventory_alert_id`) | Assigns a reusable custom out-of-stock message managed at `/admin/inventory-alerts` (see [Inventory & Warehouse](/admin/inventory-warehouse#inventory-alert-messages)) |
+
+<Tip>
+  **Batch-Enable "View Details" for Single-Option Products:** Run `php artisan products:enable-view-details --dry-run` (or `scripts\enable-view-details-button.bat --dry-run` on Windows) to preview, then run without `--dry-run` to automatically enable `view_details_active` on every product that does not have multiple options/attributes assigned.
+</Tip>

@@ -18,9 +18,9 @@ GET /kb
 
 The public landing page displays:
 
-- **Top-rated articles:** Highlights your highest-scoring help articles based on `kb_rating`.
-- **Categories with ordered active articles:** Displays every active category alongside its published articles ordered by `sort_order`.
-- **URL-synced search (`?search=`):** Filters published articles and reflects the search term directly in the URL query string (`GET /kb?search=shipping`) so search results can be shared or bookmarked.
+- **Top 15 most popular articles:** Before any keyword search is run, `/kb` highlights up to the **Top 15 Most Popular Articles** ordered by `kb_rating` with no pagination controls.
+- **Categories with ordered active articles:** Displays every active category alongside its published articles ordered by `sort_order` (hidden while viewing search results).
+- **URL-synced keyword search (`?search=`) with 10-per-page pagination:** Entering a keyword filters published articles by title or content, reflects the search term in the URL (`GET /kb?search=shipping`), and paginates matching results at **10 articles per page**. Pagination links appear only when a keyword search is active and more than 10 articles match.
 
 ### Individual KB article
 
@@ -28,7 +28,7 @@ The public landing page displays:
 GET /kb/{seo_link}
 ```
 
-Renders the full TinyMCE HTML article content, optional publication date (`show_date`), category context, and the helpfulness voting widget at the bottom of the page.
+Renders the full TinyMCE HTML article content, optional publication date (`show_date`), category context, SEO metadata (`metaTitle`, `metaDescription`, and a canonical `<link rel="canonical">` URL pointing to `/kb/{seo_link}`), and the helpfulness voting widget at the bottom of the page.
 
 ---
 

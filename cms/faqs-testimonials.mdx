@@ -18,7 +18,8 @@ Manage frequently asked questions at **`GET /admin/faqs`**.
 
 ### Admin features
 
-- **Question & Answer CRUD:** Create, edit, and delete FAQ entries directly in the admin panel.
+- **Question & Answer CRUD with TinyMCE Rich-Text Editor:** Create, edit, and delete FAQ entries directly in the admin panel. The **Answer** field uses the hosted GPL TinyMCE editor (matching the Knowledge Base editor) with full HTML formatting, lists, links, images, tables, and source code editing.
+- **HTML & Shortcode Rendering on Storefront:** `[plugin:faqs-2026]` renders rich HTML answers cleanly inside `.faq-answer-content` (including CMS shortcodes via `ContentParserService::parse()`) while preserving line breaks on legacy plain-text FAQs.
 - **Active toggle:** Enable or disable individual FAQ items without deleting them.
 - **Live search:** Filter questions and answers quickly as your FAQ list grows.
 - **SortableJS drag-and-drop ordering:** Reorder FAQ items visually by dragging rows into the exact display order you want.
