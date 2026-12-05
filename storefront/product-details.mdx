@@ -22,10 +22,11 @@ Product pages automatically emit **Google Analytics 4 (GA4)** **`view_item`** ev
 
 ## Image Gallery
 
-### Hover Zoom & Lightbox Modal
+### Hover Zoom, Swipe Navigation & Lightbox Modal
 
 - **200% Hover Zoom Lens:** Hovering over the main product image displays a magnified lens following the cursor.
-- **Click-to-Open Lightbox:** Clicking the main image opens a full-screen lightbox with Previous/Next controls, keyboard navigation (`←`, `→`, `Esc`), `image_alt` accessibility text, and `zoom_label` captions.
+- **Touch & Mouse-Drag Swipe:** Shoppers can swipe left or right on the main gallery (on both the product details page and the **Quick Shop** modal) as well as inside the full-screen zoom lightbox using touch gestures or desktop mouse dragging, with live drag tracking, directional slide-in transitions, vertical-scroll preservation (`touch-action: pan-y`), multi-touch pinch-zoom safety, and RTL direction support.
+- **Click-to-Open Lightbox:** Clicking the main image opens a full-screen lightbox with swipe navigation, Previous/Next controls, keyboard navigation (`←`, `→`, `Esc`), a `current / total` image counter pill, `image_alt` accessibility text, and `zoom_label` captions.
 
 ### Thumbnail Strip, Deduplication & Mobile Lock
 
@@ -79,7 +80,7 @@ Configure per product under **Admin → Products → Edit → Layout & Video**:
 
 ### Multi-Variant Direct Order Matrix (`enable_multi_variant_add`)
 
-When enabled in **Advanced Settings**, the single-variant dropdown is replaced by a bulk **Direct Order Matrix** in either **`list`** or **`grid`** layout. Shoppers can enter quantities across multiple variants at once and add every non-zero row to the cart in a single click.
+When enabled in **Advanced Settings**, the single-variant dropdown is replaced by a bulk **Direct Order Matrix** in either **`list`** or **`grid`** layout. Shoppers can enter quantities across multiple variants at once and add every non-zero row to the cart in a single click. Each row displays its variant's own active thumbnail image (preferring `search_image = 1` if set, otherwise falling back to the variant's first active image or `main_path`) and links directly to that variant's photo in the main gallery.
 
 ### Donation / Bill Pay Mode (`is_donation_or_bill_pay`)
 

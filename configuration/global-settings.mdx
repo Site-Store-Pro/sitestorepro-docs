@@ -10,7 +10,7 @@ The Global Settings panel at `GET /admin/settings` (`AdminSettings`) is the cent
 
 The top of `/admin/settings` provides built-in workflow helpers so you never lose changes while editing across long sections:
 
-- **Quick section navigation**: An embedded jump bar links directly to `#site-identity`, `#invoice-header-settings`, `#theme-customization`, `#appearance`, `#loaders-integrations`, `#product-reviews`, `#general-settings`, and `#shop-settings`.
+- **Quick section navigation**: An embedded jump bar links directly to `#site-identity`, `#invoice-header-settings`, `#theme-customization`, `#appearance`, `#loaders-integrations`, `#product-reviews`, `#knowledge-base-settings`, `#general-settings`, and `#shop-settings`.
 - **Unsaved setting changes banner**: Whenever you toggle or edit any field on the page, an amber **Unsaved Setting Changes** alert banner appears with a quick **Save Settings** button.
 - **Floating Save Settings button**: After you scroll down 200px, a floating **Save Settings** button pins to the right side of the viewport with an amber indicator dot whenever unsaved changes are pending.
 - **Demo store content banner**: When demo records (`is_demo = 1`) are present in your database, an amber **Demo Store Content is Active** banner appears at the top of the page with a red **Purge Demo Content** button and confirmation modal to permanently remove all seeded demo data in one click.
@@ -188,6 +188,18 @@ Manage customer reviews and external review widgets from the **Product Reviews &
 <Info>
   The native review form and third-party review snippet are mutually exclusive. Entering code in `third_party_reviews_js` automatically suppresses the built-in review form.
 </Info>
+
+---
+
+## Knowledge base (`#knowledge-base-settings`)
+
+Substitute the default Knowledge Base keyword search form on `/kb` with a third-party search script (such as an AI search service like Visperity):
+
+| Setting Key | Default | Description |
+| --- | --- | --- |
+| `kb_custom_search_js` | `""` | Custom JavaScript embed snippet for third-party Knowledge Base search. When non-empty, hides the default keyword search bar, renders a `<div class="kb-search-form"></div>` placeholder container alongside your script, keeps **Browse by Category** and **Top 15 Most Popular Articles** visible when no `?search=` query is present, and hides the default **Search Results** section whenever `?search=` is non-empty. |
+
+See [Knowledge Base — Custom third-party search script](/helpdesk/knowledge-base#custom-third-party-search-script) for setup steps and behavior details.
 
 ---
 

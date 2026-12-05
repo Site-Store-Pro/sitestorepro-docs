@@ -1,7 +1,7 @@
 ---
 title: "Knowledge Base Articles, Categories, and AI Article Writer"
 sidebarTitle: "Knowledge Base"
-description: "Manage Site Store Pro knowledge base articles and categories — public search, helpfulness scoring, OpenAI gpt-5-mini article rewriter, and multilingual translations."
+description: "Manage Site Store Pro knowledge base articles and categories — public search, custom third-party JS search scripts, helpfulness scoring, OpenAI gpt-5-mini article rewriter, and multilingual translations."
 ---
 
 Site Store Pro includes a self-service knowledge base for publishing help articles organized by category. Customers can browse top-rated guides, search articles with URL-synced queries, and submit helpfulness ratings, while administrators manage content, refine drafts with the OpenAI-powered AI Article Writer, and publish multilingual translations.
@@ -29,6 +29,34 @@ GET /kb/{seo_link}
 ```
 
 Renders the full TinyMCE HTML article content, optional publication date (`show_date`), category context, SEO metadata (`metaTitle`, `metaDescription`, and a canonical `<link rel="canonical">` URL pointing to `/kb/{seo_link}`), and the helpfulness voting widget at the bottom of the page.
+
+### Custom third-party search script
+
+You can replace the built-in Knowledge Base keyword search with a third-party search widget (such as an AI search service like Visperity) without editing template files.
+
+<Steps>
+  <Step title="Open Global Settings">
+    Navigate to **Admin → Settings** (`GET /admin/settings`) and scroll to the **Knowledge Base** section (`#knowledge-base-settings`).
+  </Step>
+  <Step title="Add your search script">
+    Paste your provider's embed snippet into **Custom Knowledge Base Search Script (JavaScript)** (`kb_custom_search_js`) and click **Save Settings**.
+  </Step>
+</Steps>
+
+```html
+<!-- Example third-party search script targeting .kb-search-form -->
+<script src="https://example.com/kb-search.js" data-target=".kb-search-form"></script>
+```
+
+When `kb_custom_search_js` contains a non-empty script:
+
+- **Default search form disabled:** The native keyword search bar (`#kb-search`) is hidden on `/kb` (and in the legacy fallback header) and replaced with an empty `<div class="kb-search-form"></div>` placeholder followed by your script inside a `wire:ignore` wrapper so Livewire morphing never disturbs the mounted widget.
+- **Categories and popular articles preserved on `/kb`:** When no `?search=` query is present, **Browse by Category** and **Top 15 Most Popular Articles** remain visible below your custom search widget.
+- **Default search results hidden during active queries:** When a `?search=` query parameter is present (for example, `GET /kb?search=shipping`), Site Store Pro hides the native **Search Results** section and skips the default keyword query so your third-party search script renders its own results cleanly.
+
+<Tip>
+  To restore the built-in Knowledge Base keyword search and default results section at any time, clear the **Custom Knowledge Base Search Script (JavaScript)** field and click **Save Settings**.
+</Tip>
 
 ---
 
